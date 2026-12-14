@@ -54,7 +54,25 @@ func (ca *CA) NewServerCert(commonName string, dnsNames []string, validity time.
 		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 	}
 
-	cert, signer, err := issue("server", template, ca)
+	return newLeaf("server", template, ca)
+}
+
+func (ca *CA) NewClientCert(commonName string, validity time.Duration) (*Leaf, error) {
+	now := time.Now()
+	template := &x509.Certificate{
+		Subject:               pkix.Name{CommonName: commonName},
+		NotBefore:             now,
+		NotAfter:              now.Add(validity),
+		BasicConstraintsValid: true,
+		KeyUsage:              x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
+	}
+
+	return newLeaf("client", template, ca)
+}
+
+func newLeaf(kind string, template *x509.Certificate, issuer *CA) (*Leaf, error) {
+	cert, signer, err := issue(kind, template, issuer)
 	if err != nil {
 		return nil, err
 	}

@@ -17,6 +17,7 @@ const (
 	intermediateCommonName = "Vehicle Sharing Intermediate CA"
 	serverCommonName       = "inventory-api"
 	serverDNSName          = "inventory-api.vehicle-sharing.local"
+	clientCommonName       = "message-relay"
 	validity               = 24 * time.Hour
 )
 
@@ -154,10 +155,7 @@ func TestNewIntermediateCAFails(t *testing.T) {
 }
 
 func TestNewServerCert(t *testing.T) {
-	root, err := pki.NewRootCA(rootCommonName, 3*validity)
-	require.NoError(t, err)
-	intermediate, err := root.NewIntermediateCA(intermediateCommonName, 2*validity)
-	require.NoError(t, err)
+	root, intermediate := newChain(t)
 	dnsNames := []string{serverCommonName, serverDNSName}
 
 	server := requireIssuedNow(t, func() (*pki.Leaf, error) {
@@ -177,25 +175,14 @@ func TestNewServerCert(t *testing.T) {
 	require.Equal(t, expected, fieldsOf(server.Certificate))
 	require.Equal(t, server.Certificate.PublicKey, server.Signer.Public(), "signer must hold the certificate's private key")
 
-	roots := x509.NewCertPool()
-	roots.AddCert(root.Certificate)
-	intermediates := x509.NewCertPool()
-	intermediates.AddCert(intermediate.Certificate)
-	_, err = server.Certificate.Verify(x509.VerifyOptions{
-		Roots:         roots,
-		Intermediates: intermediates,
-		DNSName:       serverDNSName,
-		KeyUsages:     []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-		CurrentTime:   server.Certificate.NotBefore,
-	})
+	opts := verifyOptions(root, intermediate, server, x509.ExtKeyUsageServerAuth)
+	opts.DNSName = serverDNSName
+	_, err := server.Certificate.Verify(opts)
 	require.NoError(t, err, "a server certificate must chain up to the root through the intermediate")
 }
 
 func TestNewServerCertFails(t *testing.T) {
-	root, err := pki.NewRootCA(rootCommonName, 3*validity)
-	require.NoError(t, err)
-	intermediate, err := root.NewIntermediateCA(intermediateCommonName, 2*validity)
-	require.NoError(t, err)
+	_, intermediate := newChain(t)
 	dnsNames := []string{serverDNSName}
 
 	tests := []struct {
@@ -256,6 +243,62 @@ func TestNewServerCertFails(t *testing.T) {
 			tt.requireErr(t, err)
 			require.Nil(t, server)
 		})
+	}
+}
+
+func TestNewClientCert(t *testing.T) {
+	root, intermediate := newChain(t)
+
+	client := requireIssuedNow(t, func() (*pki.Leaf, error) {
+		return intermediate.NewClientCert(clientCommonName, validity)
+	}, leafCert)
+
+	expected := certFields{
+		SubjectCommonName:     clientCommonName,
+		IssuerCommonName:      intermediateCommonName,
+		IsCA:                  false,
+		BasicConstraintsValid: true,
+		KeyUsage:              x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
+		Validity:              validity,
+	}
+	require.Equal(t, expected, fieldsOf(client.Certificate))
+	require.Equal(t, client.Certificate.PublicKey, client.Signer.Public(), "signer must hold the certificate's private key")
+
+	opts := verifyOptions(root, intermediate, client, x509.ExtKeyUsageClientAuth)
+	_, err := client.Certificate.Verify(opts)
+	require.NoError(t, err, "a client certificate must chain up to the root through the intermediate")
+
+	opts.KeyUsages = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}
+	_, err = client.Certificate.Verify(opts)
+	var invalid x509.CertificateInvalidError
+	require.ErrorAs(t, err, &invalid, "a client certificate must not be accepted as a server certificate")
+	require.Equal(t, x509.IncompatibleUsage, invalid.Reason)
+}
+
+// newChain issues a root CA and an intermediate CA that outlive any leaf issued for validity.
+func newChain(t *testing.T) (root, intermediate *pki.CA) {
+	t.Helper()
+
+	root, err := pki.NewRootCA(rootCommonName, 3*validity)
+	require.NoError(t, err)
+	intermediate, err = root.NewIntermediateCA(intermediateCommonName, 2*validity)
+	require.NoError(t, err)
+	return root, intermediate
+}
+
+// verifyOptions trusts only root, offers intermediate for chain building and verifies
+// leaf for usage at its issuance time.
+func verifyOptions(root, intermediate *pki.CA, leaf *pki.Leaf, usage x509.ExtKeyUsage) x509.VerifyOptions {
+	roots := x509.NewCertPool()
+	roots.AddCert(root.Certificate)
+	intermediates := x509.NewCertPool()
+	intermediates.AddCert(intermediate.Certificate)
+	return x509.VerifyOptions{
+		Roots:         roots,
+		Intermediates: intermediates,
+		KeyUsages:     []x509.ExtKeyUsage{usage},
+		CurrentTime:   leaf.Certificate.NotBefore,
 	}
 }
 
