@@ -31,14 +31,23 @@ func NewRootCA(commonName string, validity time.Duration) (*CA, error) {
 		return nil, fmt.Errorf("%w, got %s", ErrNonPositiveValidity, validity)
 	}
 
+	return newCA("root", commonName, validity, nil)
+}
+
+func (ca *CA) NewIntermediateCA(commonName string, validity time.Duration) (*CA, error) {
+	return newCA("intermediate", commonName, validity, ca)
+}
+
+// newCA issues a CA certificate signed by issuer, or self-signed when issuer is nil.
+func newCA(kind, commonName string, validity time.Duration, issuer *CA) (*CA, error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
-		return nil, fmt.Errorf("generating root CA key: %w", err)
+		return nil, fmt.Errorf("generating %s CA key: %w", kind, err)
 	}
 
 	serialNumber, err := newSerialNumber()
 	if err != nil {
-		return nil, fmt.Errorf("generating root CA serial number: %w", err)
+		return nil, fmt.Errorf("generating %s CA serial number: %w", kind, err)
 	}
 
 	notBefore := time.Now()
@@ -52,9 +61,18 @@ func NewRootCA(commonName string, validity time.Duration) (*CA, error) {
 		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
 	}
 
-	cert, err := createCertificate(template, template, key.Public(), key)
+	if issuer == nil {
+		issuer = &CA{Certificate: template, Signer: key}
+	}
+
+	der, err := x509.CreateCertificate(rand.Reader, template, issuer.Certificate, key.Public(), issuer.Signer)
 	if err != nil {
-		return nil, fmt.Errorf("creating root CA certificate: %w", err)
+		return nil, fmt.Errorf("creating %s CA certificate: %w", kind, err)
+	}
+
+	cert, err := x509.ParseCertificate(der)
+	if err != nil {
+		return nil, fmt.Errorf("parsing %s CA certificate: %w", kind, err)
 	}
 
 	return &CA{Certificate: cert, Signer: key}, nil
@@ -64,12 +82,4 @@ func NewRootCA(commonName string, validity time.Duration) (*CA, error) {
 // Baseline Requirements (at least 64 bits of entropy).
 func newSerialNumber() (*big.Int, error) {
 	return rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
-}
-
-func createCertificate(template, parent *x509.Certificate, pub crypto.PublicKey, parentSigner crypto.Signer) (*x509.Certificate, error) {
-	der, err := x509.CreateCertificate(rand.Reader, template, parent, pub, parentSigner)
-	if err != nil {
-		return nil, err
-	}
-	return x509.ParseCertificate(der)
 }

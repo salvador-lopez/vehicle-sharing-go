@@ -12,15 +12,16 @@ import (
 	"vehicle-sharing-go/pkg/security/pki"
 )
 
-const rootCommonName = "Vehicle Sharing Root CA"
+const (
+	rootCommonName         = "Vehicle Sharing Root CA"
+	intermediateCommonName = "Vehicle Sharing Intermediate CA"
+	validity               = 24 * time.Hour
+)
 
 func TestNewRootCA(t *testing.T) {
-	validity := 24 * time.Hour
-
-	before := time.Now().Truncate(time.Second)
-	root, err := pki.NewRootCA(rootCommonName, validity)
-	after := time.Now()
-	require.NoError(t, err)
+	root := requireIssuedNow(t, func() (*pki.CA, error) {
+		return pki.NewRootCA(rootCommonName, validity)
+	})
 
 	expected := certFields{
 		SubjectCommonName:     rootCommonName,
@@ -31,7 +32,6 @@ func TestNewRootCA(t *testing.T) {
 		Validity:              validity,
 	}
 	require.Equal(t, expected, fieldsOf(root.Certificate))
-	require.False(t, root.Certificate.NotBefore.Before(before) || root.Certificate.NotBefore.After(after), "NotBefore must be the issuance time")
 	requireSelfSignedRoot(t, root)
 }
 
@@ -77,6 +77,40 @@ func TestNewRootCAFails(t *testing.T) {
 			require.Nil(t, root)
 		})
 	}
+}
+
+func TestNewIntermediateCA(t *testing.T) {
+	root, err := pki.NewRootCA(rootCommonName, 2*validity)
+	require.NoError(t, err)
+
+	intermediate := requireIssuedNow(t, func() (*pki.CA, error) {
+		return root.NewIntermediateCA(intermediateCommonName, validity)
+	})
+
+	expected := certFields{
+		SubjectCommonName:     intermediateCommonName,
+		IssuerCommonName:      rootCommonName,
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
+		Validity:              validity,
+	}
+	require.Equal(t, expected, fieldsOf(intermediate.Certificate))
+	requireIssuedBy(t, intermediate, root)
+}
+
+// requireIssuedNow issues a CA and asserts its NotBefore is the issuance time.
+func requireIssuedNow(t *testing.T, issue func() (*pki.CA, error)) *pki.CA {
+	t.Helper()
+
+	before := time.Now().Truncate(time.Second) // x509 encodes times with second precision
+	ca, err := issue()
+	after := time.Now()
+	require.NoError(t, err)
+
+	notBefore := ca.Certificate.NotBefore
+	require.False(t, notBefore.Before(before) || notBefore.After(after), "NotBefore must be the issuance time")
+	return ca
 }
 
 func errorIs(expected error, expectedMsg string) require.ErrorAssertionFunc {
@@ -125,4 +159,17 @@ func requireSelfSignedRoot(t *testing.T, root *pki.CA) {
 	roots.AddCert(cert)
 	_, err := cert.Verify(x509.VerifyOptions{Roots: roots, CurrentTime: cert.NotBefore})
 	require.NoError(t, err, "a root CA must validate against a trust list containing itself")
+}
+
+func requireIssuedBy(t *testing.T, ca, issuer *pki.CA) {
+	t.Helper()
+
+	cert := ca.Certificate
+	require.NoError(t, cert.CheckSignatureFrom(issuer.Certificate), "the certificate must be signed by its issuer")
+	require.Equal(t, cert.PublicKey, ca.Signer.Public(), "signer must hold the certificate's private key")
+
+	roots := x509.NewCertPool()
+	roots.AddCert(issuer.Certificate)
+	_, err := cert.Verify(x509.VerifyOptions{Roots: roots, CurrentTime: cert.NotBefore})
+	require.NoError(t, err, "the certificate must chain up to a trust list containing its issuer")
 }
