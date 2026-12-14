@@ -16,6 +16,7 @@ import (
 var (
 	ErrEmptyCommonName     = errors.New("common name must not be empty")
 	ErrNonPositiveValidity = errors.New("validity must be positive")
+	ErrOutlivesIssuer      = errors.New("validity must not outlive the issuer")
 )
 
 type CA struct {
@@ -24,13 +25,6 @@ type CA struct {
 }
 
 func NewRootCA(commonName string, validity time.Duration) (*CA, error) {
-	if commonName == "" {
-		return nil, ErrEmptyCommonName
-	}
-	if validity <= 0 {
-		return nil, fmt.Errorf("%w, got %s", ErrNonPositiveValidity, validity)
-	}
-
 	return newCA("root", commonName, validity, nil)
 }
 
@@ -40,6 +34,19 @@ func (ca *CA) NewIntermediateCA(commonName string, validity time.Duration) (*CA,
 
 // newCA issues a CA certificate signed by issuer, or self-signed when issuer is nil.
 func newCA(kind, commonName string, validity time.Duration, issuer *CA) (*CA, error) {
+	if commonName == "" {
+		return nil, ErrEmptyCommonName
+	}
+	if validity <= 0 {
+		return nil, fmt.Errorf("%w, got %s", ErrNonPositiveValidity, validity)
+	}
+
+	notBefore := time.Now()
+	notAfter := notBefore.Add(validity)
+	if issuer != nil && notAfter.After(issuer.Certificate.NotAfter) {
+		return nil, fmt.Errorf("%w, which expires at %s", ErrOutlivesIssuer, issuer.Certificate.NotAfter.Format(time.RFC3339))
+	}
+
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return nil, fmt.Errorf("generating %s CA key: %w", kind, err)
@@ -50,12 +57,11 @@ func newCA(kind, commonName string, validity time.Duration, issuer *CA) (*CA, er
 		return nil, fmt.Errorf("generating %s CA serial number: %w", kind, err)
 	}
 
-	notBefore := time.Now()
 	template := &x509.Certificate{
 		SerialNumber:          serialNumber,
 		Subject:               pkix.Name{CommonName: commonName},
 		NotBefore:             notBefore,
-		NotAfter:              notBefore.Add(validity),
+		NotAfter:              notAfter,
 		IsCA:                  true,
 		BasicConstraintsValid: true,
 		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign,

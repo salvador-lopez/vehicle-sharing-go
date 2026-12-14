@@ -99,6 +99,58 @@ func TestNewIntermediateCA(t *testing.T) {
 	requireIssuedBy(t, intermediate, root)
 }
 
+func TestNewIntermediateCAFails(t *testing.T) {
+	root, err := pki.NewRootCA(rootCommonName, 2*validity)
+	require.NoError(t, err)
+
+	tests := []struct {
+		name       string
+		commonName string
+		validity   time.Duration
+		requireErr require.ErrorAssertionFunc
+	}{
+		{
+			name:       "empty common name",
+			commonName: "",
+			validity:   validity,
+			requireErr: errorIs(pki.ErrEmptyCommonName, "common name must not be empty"),
+		},
+		{
+			name:       "zero validity",
+			commonName: intermediateCommonName,
+			validity:   0,
+			requireErr: errorIs(pki.ErrNonPositiveValidity, "validity must be positive, got 0s"),
+		},
+		{
+			name:       "negative validity",
+			commonName: intermediateCommonName,
+			validity:   -time.Hour,
+			requireErr: errorIs(pki.ErrNonPositiveValidity, "validity must be positive, got -1h0m0s"),
+		},
+		{
+			name:       "validity outlives the issuer",
+			commonName: intermediateCommonName,
+			validity:   3 * validity,
+			requireErr: errorIs(pki.ErrOutlivesIssuer, "validity must not outlive the issuer, which expires at "+root.Certificate.NotAfter.Format(time.RFC3339)),
+		},
+		{
+			name:       "certificate creation rejects a non UTF-8 common name",
+			commonName: "\xff\xfe",
+			validity:   validity,
+			requireErr: errorMessage("creating intermediate CA certificate: asn1: string not valid UTF-8"),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			intermediate, err := root.NewIntermediateCA(tt.commonName, tt.validity)
+
+			tt.requireErr(t, err)
+			require.Nil(t, intermediate)
+		})
+	}
+}
+
 // requireIssuedNow issues a CA and asserts its NotBefore is the issuance time.
 func requireIssuedNow(t *testing.T, issue func() (*pki.CA, error)) *pki.CA {
 	t.Helper()
