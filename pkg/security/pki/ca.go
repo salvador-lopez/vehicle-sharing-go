@@ -17,6 +17,7 @@ var (
 	ErrEmptyCommonName     = errors.New("common name must not be empty")
 	ErrNonPositiveValidity = errors.New("validity must be positive")
 	ErrOutlivesIssuer      = errors.New("validity must not outlive the issuer")
+	ErrNoDNSNames          = errors.New("at least one DNS name is required")
 )
 
 type CA struct {
@@ -38,12 +39,16 @@ type Leaf struct {
 }
 
 func (ca *CA) NewServerCert(commonName string, dnsNames []string, validity time.Duration) (*Leaf, error) {
-	notBefore := time.Now()
+	if len(dnsNames) == 0 {
+		return nil, ErrNoDNSNames
+	}
+
+	now := time.Now()
 	template := &x509.Certificate{
 		Subject:               pkix.Name{CommonName: commonName},
 		DNSNames:              dnsNames,
-		NotBefore:             notBefore,
-		NotAfter:              notBefore.Add(validity),
+		NotBefore:             now,
+		NotAfter:              now.Add(validity),
 		BasicConstraintsValid: true,
 		KeyUsage:              x509.KeyUsageDigitalSignature,
 		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
@@ -58,23 +63,11 @@ func (ca *CA) NewServerCert(commonName string, dnsNames []string, validity time.
 
 // newCA issues a CA certificate signed by issuer, or self-signed when issuer is nil.
 func newCA(kind, commonName string, validity time.Duration, issuer *CA) (*CA, error) {
-	if commonName == "" {
-		return nil, ErrEmptyCommonName
-	}
-	if validity <= 0 {
-		return nil, fmt.Errorf("%w, got %s", ErrNonPositiveValidity, validity)
-	}
-
-	notBefore := time.Now()
-	notAfter := notBefore.Add(validity)
-	if issuer != nil && notAfter.After(issuer.Certificate.NotAfter) {
-		return nil, fmt.Errorf("%w, which expires at %s", ErrOutlivesIssuer, issuer.Certificate.NotAfter.Format(time.RFC3339))
-	}
-
+	now := time.Now()
 	template := &x509.Certificate{
 		Subject:               pkix.Name{CommonName: commonName},
-		NotBefore:             notBefore,
-		NotAfter:              notAfter,
+		NotBefore:             now,
+		NotAfter:              now.Add(validity),
 		IsCA:                  true,
 		BasicConstraintsValid: true,
 		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
@@ -87,9 +80,19 @@ func newCA(kind, commonName string, validity time.Duration, issuer *CA) (*CA, er
 	return &CA{Certificate: cert, Signer: signer}, nil
 }
 
-// issue generates a key pair and a serial number for template and signs it with issuer,
-// or self-signs it when issuer is nil.
+// issue validates template, generates a key pair and a serial number for it and signs it
+// with issuer, or self-signs it when issuer is nil.
 func issue(kind string, template *x509.Certificate, issuer *CA) (*x509.Certificate, crypto.Signer, error) {
+	if template.Subject.CommonName == "" {
+		return nil, nil, ErrEmptyCommonName
+	}
+	if validity := template.NotAfter.Sub(template.NotBefore); validity <= 0 {
+		return nil, nil, fmt.Errorf("%w, got %s", ErrNonPositiveValidity, validity)
+	}
+	if issuer != nil && template.NotAfter.After(issuer.Certificate.NotAfter) {
+		return nil, nil, fmt.Errorf("%w, which expires at %s", ErrOutlivesIssuer, issuer.Certificate.NotAfter.Format(time.RFC3339))
+	}
+
 	signer, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return nil, nil, fmt.Errorf("generating %s key: %w", kind, err)

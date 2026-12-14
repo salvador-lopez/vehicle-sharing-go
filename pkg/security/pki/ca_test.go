@@ -191,6 +191,74 @@ func TestNewServerCert(t *testing.T) {
 	require.NoError(t, err, "a server certificate must chain up to the root through the intermediate")
 }
 
+func TestNewServerCertFails(t *testing.T) {
+	root, err := pki.NewRootCA(rootCommonName, 3*validity)
+	require.NoError(t, err)
+	intermediate, err := root.NewIntermediateCA(intermediateCommonName, 2*validity)
+	require.NoError(t, err)
+	dnsNames := []string{serverDNSName}
+
+	tests := []struct {
+		name       string
+		commonName string
+		dnsNames   []string
+		validity   time.Duration
+		requireErr require.ErrorAssertionFunc
+	}{
+		{
+			name:       "empty common name",
+			commonName: "",
+			dnsNames:   dnsNames,
+			validity:   validity,
+			requireErr: errorIs(pki.ErrEmptyCommonName, "common name must not be empty"),
+		},
+		{
+			name:       "no DNS names",
+			commonName: serverCommonName,
+			dnsNames:   nil,
+			validity:   validity,
+			requireErr: errorIs(pki.ErrNoDNSNames, "at least one DNS name is required"),
+		},
+		{
+			name:       "zero validity",
+			commonName: serverCommonName,
+			dnsNames:   dnsNames,
+			validity:   0,
+			requireErr: errorIs(pki.ErrNonPositiveValidity, "validity must be positive, got 0s"),
+		},
+		{
+			name:       "negative validity",
+			commonName: serverCommonName,
+			dnsNames:   dnsNames,
+			validity:   -time.Hour,
+			requireErr: errorIs(pki.ErrNonPositiveValidity, "validity must be positive, got -1h0m0s"),
+		},
+		{
+			name:       "validity outlives the issuer",
+			commonName: serverCommonName,
+			dnsNames:   dnsNames,
+			validity:   3 * validity,
+			requireErr: errorIs(pki.ErrOutlivesIssuer, "validity must not outlive the issuer, which expires at "+intermediate.Certificate.NotAfter.Format(time.RFC3339)),
+		},
+		{
+			name:       "certificate creation rejects a non UTF-8 common name",
+			commonName: "\xff\xfe",
+			dnsNames:   dnsNames,
+			validity:   validity,
+			requireErr: errorMessage("creating server certificate: asn1: string not valid UTF-8"),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			server, err := intermediate.NewServerCert(tt.commonName, tt.dnsNames, tt.validity)
+
+			tt.requireErr(t, err)
+			require.Nil(t, server)
+		})
+	}
+}
+
 // requireIssuedNow issues a certificate and asserts its NotBefore is the issuance time.
 func requireIssuedNow[T any](t *testing.T, issue func() (T, error), certOf func(T) *x509.Certificate) T {
 	t.Helper()
