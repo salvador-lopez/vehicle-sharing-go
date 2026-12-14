@@ -15,13 +15,15 @@ import (
 const (
 	rootCommonName         = "Vehicle Sharing Root CA"
 	intermediateCommonName = "Vehicle Sharing Intermediate CA"
+	serverCommonName       = "inventory-api"
+	serverDNSName          = "inventory-api.vehicle-sharing.local"
 	validity               = 24 * time.Hour
 )
 
 func TestNewRootCA(t *testing.T) {
 	root := requireIssuedNow(t, func() (*pki.CA, error) {
 		return pki.NewRootCA(rootCommonName, validity)
-	})
+	}, caCert)
 
 	expected := certFields{
 		SubjectCommonName:     rootCommonName,
@@ -85,7 +87,7 @@ func TestNewIntermediateCA(t *testing.T) {
 
 	intermediate := requireIssuedNow(t, func() (*pki.CA, error) {
 		return root.NewIntermediateCA(intermediateCommonName, validity)
-	})
+	}, caCert)
 
 	expected := certFields{
 		SubjectCommonName:     intermediateCommonName,
@@ -151,19 +153,60 @@ func TestNewIntermediateCAFails(t *testing.T) {
 	}
 }
 
-// requireIssuedNow issues a CA and asserts its NotBefore is the issuance time.
-func requireIssuedNow(t *testing.T, issue func() (*pki.CA, error)) *pki.CA {
+func TestNewServerCert(t *testing.T) {
+	root, err := pki.NewRootCA(rootCommonName, 3*validity)
+	require.NoError(t, err)
+	intermediate, err := root.NewIntermediateCA(intermediateCommonName, 2*validity)
+	require.NoError(t, err)
+	dnsNames := []string{serverCommonName, serverDNSName}
+
+	server := requireIssuedNow(t, func() (*pki.Leaf, error) {
+		return intermediate.NewServerCert(serverCommonName, dnsNames, validity)
+	}, leafCert)
+
+	expected := certFields{
+		SubjectCommonName:     serverCommonName,
+		IssuerCommonName:      intermediateCommonName,
+		IsCA:                  false,
+		BasicConstraintsValid: true,
+		KeyUsage:              x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		DNSNames:              dnsNames,
+		Validity:              validity,
+	}
+	require.Equal(t, expected, fieldsOf(server.Certificate))
+	require.Equal(t, server.Certificate.PublicKey, server.Signer.Public(), "signer must hold the certificate's private key")
+
+	roots := x509.NewCertPool()
+	roots.AddCert(root.Certificate)
+	intermediates := x509.NewCertPool()
+	intermediates.AddCert(intermediate.Certificate)
+	_, err = server.Certificate.Verify(x509.VerifyOptions{
+		Roots:         roots,
+		Intermediates: intermediates,
+		DNSName:       serverDNSName,
+		KeyUsages:     []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		CurrentTime:   server.Certificate.NotBefore,
+	})
+	require.NoError(t, err, "a server certificate must chain up to the root through the intermediate")
+}
+
+// requireIssuedNow issues a certificate and asserts its NotBefore is the issuance time.
+func requireIssuedNow[T any](t *testing.T, issue func() (T, error), certOf func(T) *x509.Certificate) T {
 	t.Helper()
 
 	before := time.Now().Truncate(time.Second) // x509 encodes times with second precision
-	ca, err := issue()
+	issued, err := issue()
 	after := time.Now()
 	require.NoError(t, err)
 
-	notBefore := ca.Certificate.NotBefore
+	notBefore := certOf(issued).NotBefore
 	require.False(t, notBefore.Before(before) || notBefore.After(after), "NotBefore must be the issuance time")
-	return ca
+	return issued
 }
+
+func caCert(ca *pki.CA) *x509.Certificate       { return ca.Certificate }
+func leafCert(leaf *pki.Leaf) *x509.Certificate { return leaf.Certificate }
 
 func errorIs(expected error, expectedMsg string) require.ErrorAssertionFunc {
 	return func(t require.TestingT, err error, msgAndArgs ...interface{}) {
@@ -186,6 +229,8 @@ type certFields struct {
 	IsCA                  bool
 	BasicConstraintsValid bool
 	KeyUsage              x509.KeyUsage
+	ExtKeyUsage           []x509.ExtKeyUsage
+	DNSNames              []string
 	Validity              time.Duration
 }
 
@@ -196,6 +241,8 @@ func fieldsOf(cert *x509.Certificate) certFields {
 		IsCA:                  cert.IsCA,
 		BasicConstraintsValid: cert.BasicConstraintsValid,
 		KeyUsage:              cert.KeyUsage,
+		ExtKeyUsage:           cert.ExtKeyUsage,
+		DNSNames:              cert.DNSNames,
 		Validity:              cert.NotAfter.Sub(cert.NotBefore),
 	}
 }
