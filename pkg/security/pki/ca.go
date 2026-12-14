@@ -49,11 +49,11 @@ func (ca *CA) NewServerCert(commonName string, dnsNames []string, validity time.
 		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 	}
 
-	cert, key, err := issue("server", template, ca)
+	cert, signer, err := issue("server", template, ca)
 	if err != nil {
 		return nil, err
 	}
-	return &Leaf{Certificate: cert, Signer: key}, nil
+	return &Leaf{Certificate: cert, Signer: signer}, nil
 }
 
 // newCA issues a CA certificate signed by issuer, or self-signed when issuer is nil.
@@ -80,17 +80,17 @@ func newCA(kind, commonName string, validity time.Duration, issuer *CA) (*CA, er
 		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
 	}
 
-	cert, key, err := issue(kind, template, issuer)
+	cert, signer, err := issue(kind, template, issuer)
 	if err != nil {
 		return nil, err
 	}
-	return &CA{Certificate: cert, Signer: key}, nil
+	return &CA{Certificate: cert, Signer: signer}, nil
 }
 
 // issue generates a key pair and a serial number for template and signs it with issuer,
 // or self-signs it when issuer is nil.
 func issue(kind string, template *x509.Certificate, issuer *CA) (*x509.Certificate, crypto.Signer, error) {
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	signer, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return nil, nil, fmt.Errorf("generating %s key: %w", kind, err)
 	}
@@ -101,10 +101,10 @@ func issue(kind string, template *x509.Certificate, issuer *CA) (*x509.Certifica
 	}
 
 	if issuer == nil {
-		issuer = &CA{Certificate: template, Signer: key}
+		issuer = &CA{Certificate: template, Signer: signer}
 	}
 
-	der, err := x509.CreateCertificate(rand.Reader, template, issuer.Certificate, key.Public(), issuer.Signer)
+	der, err := x509.CreateCertificate(rand.Reader, template, issuer.Certificate, signer.Public(), issuer.Signer)
 	if err != nil {
 		return nil, nil, fmt.Errorf("creating %s certificate: %w", kind, err)
 	}
@@ -114,7 +114,7 @@ func issue(kind string, template *x509.Certificate, issuer *CA) (*x509.Certifica
 		return nil, nil, fmt.Errorf("parsing %s certificate: %w", kind, err)
 	}
 
-	return cert, key, nil
+	return cert, signer, nil
 }
 
 // newSerialNumber returns a random 128-bit serial, as recommended by the CA/B Forum
