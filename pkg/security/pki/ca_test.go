@@ -1,0 +1,128 @@
+//go:build unit
+
+package pki_test
+
+import (
+	"crypto/x509"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"vehicle-sharing-go/pkg/security/pki"
+)
+
+const rootCommonName = "Vehicle Sharing Root CA"
+
+func TestNewRootCA(t *testing.T) {
+	validity := 24 * time.Hour
+
+	before := time.Now().Truncate(time.Second)
+	root, err := pki.NewRootCA(rootCommonName, validity)
+	after := time.Now()
+	require.NoError(t, err)
+
+	expected := certFields{
+		SubjectCommonName:     rootCommonName,
+		IssuerCommonName:      rootCommonName,
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
+		Validity:              validity,
+	}
+	require.Equal(t, expected, fieldsOf(root.Certificate))
+	require.False(t, root.Certificate.NotBefore.Before(before) || root.Certificate.NotBefore.After(after), "NotBefore must be the issuance time")
+	requireSelfSignedRoot(t, root)
+}
+
+func TestNewRootCAFails(t *testing.T) {
+	tests := []struct {
+		name       string
+		commonName string
+		validity   time.Duration
+		requireErr require.ErrorAssertionFunc
+	}{
+		{
+			name:       "empty common name",
+			commonName: "",
+			validity:   time.Hour,
+			requireErr: errorIs(pki.ErrEmptyCommonName, "common name must not be empty"),
+		},
+		{
+			name:       "zero validity",
+			commonName: rootCommonName,
+			validity:   0,
+			requireErr: errorIs(pki.ErrNonPositiveValidity, "validity must be positive, got 0s"),
+		},
+		{
+			name:       "negative validity",
+			commonName: rootCommonName,
+			validity:   -time.Hour,
+			requireErr: errorIs(pki.ErrNonPositiveValidity, "validity must be positive, got -1h0m0s"),
+		},
+		{
+			// x509/asn1 rejects it with an unexported error, so only its message can be asserted.
+			name:       "certificate creation rejects a non UTF-8 common name",
+			commonName: "\xff\xfe",
+			validity:   time.Hour,
+			requireErr: errorMessage("creating root CA certificate: asn1: string not valid UTF-8"),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root, err := pki.NewRootCA(tt.commonName, tt.validity)
+
+			tt.requireErr(t, err)
+			require.Nil(t, root)
+		})
+	}
+}
+
+func errorIs(expected error, expectedMsg string) require.ErrorAssertionFunc {
+	return func(t require.TestingT, err error, msgAndArgs ...interface{}) {
+		require.ErrorIs(t, err, expected, msgAndArgs...)
+		require.EqualError(t, err, expectedMsg, msgAndArgs...)
+	}
+}
+
+func errorMessage(expected string) require.ErrorAssertionFunc {
+	return func(t require.TestingT, err error, msgAndArgs ...interface{}) {
+		require.EqualError(t, err, expected, msgAndArgs...)
+	}
+}
+
+// certFields projects the deterministic parts of a certificate; serial number, keys,
+// signature and issuance time are random/time-dependent and asserted separately.
+type certFields struct {
+	SubjectCommonName     string
+	IssuerCommonName      string
+	IsCA                  bool
+	BasicConstraintsValid bool
+	KeyUsage              x509.KeyUsage
+	Validity              time.Duration
+}
+
+func fieldsOf(cert *x509.Certificate) certFields {
+	return certFields{
+		SubjectCommonName:     cert.Subject.CommonName,
+		IssuerCommonName:      cert.Issuer.CommonName,
+		IsCA:                  cert.IsCA,
+		BasicConstraintsValid: cert.BasicConstraintsValid,
+		KeyUsage:              cert.KeyUsage,
+		Validity:              cert.NotAfter.Sub(cert.NotBefore),
+	}
+}
+
+func requireSelfSignedRoot(t *testing.T, root *pki.CA) {
+	t.Helper()
+
+	cert := root.Certificate
+	require.NoError(t, cert.CheckSignatureFrom(cert), "a root CA is self-signed")
+	require.Equal(t, cert.PublicKey, root.Signer.Public(), "signer must hold the certificate's private key")
+
+	roots := x509.NewCertPool()
+	roots.AddCert(cert)
+	_, err := cert.Verify(x509.VerifyOptions{Roots: roots, CurrentTime: cert.NotBefore})
+	require.NoError(t, err, "a root CA must validate against a trust list containing itself")
+}
