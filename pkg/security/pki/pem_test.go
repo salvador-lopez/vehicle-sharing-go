@@ -3,15 +3,15 @@
 package pki_test
 
 import (
-	"crypto"
 	"crypto/x509"
 	"encoding/pem"
-	"io"
 	"testing"
 
+	"github.com/golang/mock/gomock"
 	"github.com/stretchr/testify/require"
 
 	"vehicle-sharing-go/pkg/security/pki"
+	"vehicle-sharing-go/pkg/security/pki/mock"
 )
 
 func TestEncodeCertificatesPEM(t *testing.T) {
@@ -44,20 +44,13 @@ func TestEncodePrivateKeyPEM(t *testing.T) {
 }
 
 func TestEncodePrivateKeyPEMFails(t *testing.T) {
-	encoded, err := pki.EncodePrivateKeyPEM(unexportableSigner{})
+	// A Signer whose private key never leaves the device (HSM, TPM, KMS) cannot be marshaled.
+	unexportable := mock.NewMockSigner(gomock.NewController(t))
 
-	require.EqualError(t, err, "marshaling private key: x509: unknown key type while marshaling PKCS#8: pki_test.unexportableSigner")
+	encoded, err := pki.EncodePrivateKeyPEM(unexportable)
+
+	require.EqualError(t, err, "marshaling private key: x509: unknown key type while marshaling PKCS#8: *mock.MockSigner")
 	require.Nil(t, encoded)
-}
-
-// unexportableSigner can sign but its private key cannot be marshaled, like a key held
-// by an HSM, TPM or KMS that never leaves the device.
-type unexportableSigner struct{}
-
-func (unexportableSigner) Public() crypto.PublicKey { return nil }
-
-func (unexportableSigner) Sign(io.Reader, []byte, crypto.SignerOpts) ([]byte, error) {
-	return nil, nil
 }
 
 // newServerChain issues a server certificate from the intermediate of newChain.
