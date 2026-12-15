@@ -23,6 +23,30 @@ const serverDNSName = "inventory-api.vehicle-sharing.local"
 func TestNewServer(t *testing.T) {
 	root, certFile, keyFile := writeServerFiles(t)
 
+	url := startServer(t, certFile, keyFile)
+
+	resp, err := newClient(root).Get(url)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = resp.Body.Close() })
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+}
+
+func TestNewServerRejectedByClientTrustingAnotherRoot(t *testing.T) {
+	_, certFile, keyFile := writeServerFiles(t)
+	otherRoot, err := pki.NewRootCA("Other Root CA", time.Hour)
+	require.NoError(t, err)
+
+	url := startServer(t, certFile, keyFile)
+
+	_, err = newClient(otherRoot).Get(url)
+
+	var unknownAuthority x509.UnknownAuthorityError
+	require.ErrorAs(t, err, &unknownAuthority)
+	require.Equal(t, "inventory-api", unknownAuthority.Cert.Subject.CommonName)
+}
+
+func startServer(t *testing.T, certFile, keyFile string) (url string) {
+	t.Helper()
 	config, err := tlsconfig.NewServer(certFile, keyFile)
 	require.NoError(t, err)
 
@@ -30,14 +54,13 @@ func TestNewServer(t *testing.T) {
 	srv.TLS = config
 	srv.StartTLS()
 	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
+func newClient(root *pki.CA) *http.Client {
 	roots := x509.NewCertPool()
 	roots.AddCert(root.Certificate)
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, ServerName: serverDNSName}}}
-
-	resp, err := client.Get(srv.URL)
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = resp.Body.Close() })
-	require.Equal(t, http.StatusOK, resp.StatusCode)
+	return &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, ServerName: serverDNSName}}}
 }
 
 func writeServerFiles(t *testing.T) (root *pki.CA, certFile, keyFile string) {
