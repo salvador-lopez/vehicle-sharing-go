@@ -4,6 +4,7 @@ import (
 	"crypto"
 	"crypto/x509"
 	"encoding/pem"
+	"fmt"
 )
 
 // EncodeCertificatesPEM encodes certs as consecutive CERTIFICATE blocks, in the given order.
@@ -19,7 +20,7 @@ func EncodeCertificatesPEM(certs ...*x509.Certificate) []byte {
 func EncodePrivateKeyPEM(signer crypto.Signer) ([]byte, error) {
 	der, err := x509.MarshalPKCS8PrivateKey(signer)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("marshaling private key: %w", err)
 	}
 	return pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), nil
 }
