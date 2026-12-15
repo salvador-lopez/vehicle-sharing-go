@@ -21,11 +21,14 @@ func TestNewServer(t *testing.T) {
 	config, err := tlsconfig.NewServer(certFile, keyFile)
 
 	require.NoError(t, err)
-	require.Equal(t, &tls.Config{Certificates: []tls.Certificate{{
-		Certificate: [][]byte{server.Certificate.Raw},
-		PrivateKey:  server.Signer,
-		Leaf:        server.Certificate,
-	}}}, config)
+	require.Equal(t, &tls.Config{
+		MinVersion: tls.VersionTLS13,
+		Certificates: []tls.Certificate{{
+			Certificate: [][]byte{server.Certificate.Raw},
+			PrivateKey:  server.Signer,
+			Leaf:        server.Certificate,
+		}},
+	}, config)
 }
 
 func TestNewServerFails(t *testing.T) {

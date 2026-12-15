@@ -263,7 +263,7 @@ Each phase = **Attack demo** (see the problem) → **Fix** (TDD) → **Break it 
        stapling, and their entries in Certificate Transparency logs (crt.sh).
     4. Compare Go's `x509.SystemCertPool()` (public roots) vs a custom `CertPool`
        (private root) when verifying those chains.
-- Add HSTS, TLS 1.2+ minimum (TLS 1.3 preferred), cert hot-reload via `GetCertificate`.
+- Add HSTS, TLS 1.3 minimum (internal services only, no legacy clients), cert hot-reload via `GetCertificate`.
 - Handshake failure tests (exercising `tlsconfig`): client trusting another root
   (`x509.UnknownAuthorityError`), server not sending its intermediate (same error →
   always serve the full chain), expired server cert (`CertificateInvalidError{Expired}`),
