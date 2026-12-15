@@ -28,6 +28,16 @@ func TestNewServer(t *testing.T) {
 	}}}, config)
 }
 
+func TestNewServerFails(t *testing.T) {
+	_, _, keyFile := writeServerFiles(t)
+	certFile := filepath.Join(t.TempDir(), "missing.crt")
+
+	_, err := tlsconfig.NewServer(certFile, keyFile)
+
+	require.ErrorIs(t, err, os.ErrNotExist)
+	require.EqualError(t, err, "loading server key pair: open "+certFile+": no such file or directory")
+}
+
 func writeServerFiles(t *testing.T) (server *pki.Leaf, certFile, keyFile string) {
 	t.Helper()
 	root, err := pki.NewRootCA("Root CA", 2*time.Hour)

@@ -1,11 +1,14 @@
 package tlsconfig
 
-import "crypto/tls"
+import (
+	"crypto/tls"
+	"fmt"
+)
 
 func NewServer(certFile, keyFile string) (*tls.Config, error) {
 	cert, err := tls.LoadX509KeyPair(certFile, keyFile)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("loading server key pair: %w", err)
 	}
 	return &tls.Config{Certificates: []tls.Certificate{cert}}, nil
 }
