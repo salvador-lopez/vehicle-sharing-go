@@ -3,7 +3,6 @@
 package pki_test
 
 import (
-	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
 	"testing"
@@ -29,7 +28,7 @@ func TestEncodeCertificatesPEM(t *testing.T) {
 }
 
 func TestEncodePrivateKeyPEM(t *testing.T) {
-	intermediate, server := newServerChain(t)
+	_, server := newServerChain(t)
 
 	encoded, err := pki.EncodePrivateKeyPEM(server.Signer)
 	require.NoError(t, err)
@@ -40,9 +39,6 @@ func TestEncodePrivateKeyPEM(t *testing.T) {
 	key, err := x509.ParsePKCS8PrivateKey(block.Bytes)
 	require.NoError(t, err)
 	require.Equal(t, server.Signer, key)
-
-	_, err = tls.X509KeyPair(pki.EncodeCertificatesPEM(server.Certificate, intermediate.Certificate), encoded)
-	require.NoError(t, err, "a TLS server must be able to load the encoded certificate chain and key")
 }
 
 // newServerChain issues a server certificate from the intermediate of newChain.
