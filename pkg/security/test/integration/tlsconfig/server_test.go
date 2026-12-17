@@ -46,7 +46,7 @@ func TestNewServer(t *testing.T) {
 
 			url := startServer(t, certFile, keyFile)
 
-			resp, err := newClient(root).Get(url)
+			resp, err := newClient(clientConfig(root)).Get(url)
 			require.NoError(t, err)
 			t.Cleanup(func() { _ = resp.Body.Close() })
 			require.Equal(t, http.StatusOK, resp.StatusCode)
@@ -61,7 +61,7 @@ func TestNewServerRejectedByClientTrustingAnotherRoot(t *testing.T) {
 
 	url := startServer(t, certFile, keyFile)
 
-	_, err := newClient(otherRoot).Get(url)
+	_, err := newClient(clientConfig(otherRoot)).Get(url)
 
 	var unknownAuthority x509.UnknownAuthorityError
 	require.ErrorAs(t, err, &unknownAuthority)
@@ -75,11 +75,27 @@ func TestNewServerRejectedWhenChainMissesIntermediate(t *testing.T) {
 
 	url := startServer(t, certFile, keyFile)
 
-	_, err := newClient(root).Get(url)
+	_, err := newClient(clientConfig(root)).Get(url)
 
 	var unknownAuthority x509.UnknownAuthorityError
 	require.ErrorAs(t, err, &unknownAuthority)
 	require.Equal(t, "inventory-api", unknownAuthority.Cert.Subject.CommonName)
+}
+
+func TestNewServerRejectedWhenCertificateExpired(t *testing.T) {
+	root := newRootCA(t, "Root CA")
+	certFile, keyFile := writeServerFiles(t, newServerCert(t, root))
+
+	url := startServer(t, certFile, keyFile)
+
+	config := clientConfig(root)
+	config.Time = func() time.Time { return time.Now().Add(2 * time.Hour) }
+	_, err := newClient(config).Get(url)
+
+	var invalid x509.CertificateInvalidError
+	require.ErrorAs(t, err, &invalid)
+	require.Equal(t, x509.Expired, invalid.Reason)
+	require.Equal(t, "inventory-api", invalid.Cert.Subject.CommonName)
 }
 
 func startServer(t *testing.T, certFile, keyFile string) (url string) {
@@ -94,10 +110,14 @@ func startServer(t *testing.T, certFile, keyFile string) (url string) {
 	return srv.URL
 }
 
-func newClient(root *pki.CA) *http.Client {
+func clientConfig(root *pki.CA) *tls.Config {
 	roots := x509.NewCertPool()
 	roots.AddCert(root.Certificate)
-	return &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, ServerName: serverDNSName}}}
+	return &tls.Config{RootCAs: roots, ServerName: serverDNSName}
+}
+
+func newClient(config *tls.Config) *http.Client {
+	return &http.Client{Transport: &http.Transport{TLSClientConfig: config}}
 }
 
 func newRootCA(t *testing.T, commonName string) *pki.CA {
