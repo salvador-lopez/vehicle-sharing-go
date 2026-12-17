@@ -21,16 +21,37 @@ import (
 const serverDNSName = "inventory-api.vehicle-sharing.local"
 
 func TestNewServer(t *testing.T) {
-	root := newRootCA(t, "Root CA")
-	server := newServerCert(t, root)
-	certFile, keyFile := writeServerFiles(t, server)
+	tests := []struct {
+		name             string
+		writeServerFiles func(t *testing.T, root *pki.CA) (certFile, keyFile string)
+	}{
+		{
+			name: "server issued by the root",
+			writeServerFiles: func(t *testing.T, root *pki.CA) (string, string) {
+				return writeServerFiles(t, newServerCert(t, root))
+			},
+		},
+		{
+			name: "server issued by an intermediate sent in the chain",
+			writeServerFiles: func(t *testing.T, root *pki.CA) (string, string) {
+				intermediate := newIntermediateCA(t, root)
+				return writeServerFiles(t, newServerCert(t, intermediate), intermediate.Certificate)
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := newRootCA(t, "Root CA")
+			certFile, keyFile := tt.writeServerFiles(t, root)
 
-	url := startServer(t, certFile, keyFile)
+			url := startServer(t, certFile, keyFile)
 
-	resp, err := newClient(root).Get(url)
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = resp.Body.Close() })
-	require.Equal(t, http.StatusOK, resp.StatusCode)
+			resp, err := newClient(root).Get(url)
+			require.NoError(t, err)
+			t.Cleanup(func() { _ = resp.Body.Close() })
+			require.Equal(t, http.StatusOK, resp.StatusCode)
+		})
+	}
 }
 
 func TestNewServerRejectedByClientTrustingAnotherRoot(t *testing.T) {
@@ -100,14 +121,15 @@ func newServerCert(t *testing.T, issuer *pki.CA) *pki.Leaf {
 	return server
 }
 
-func writeServerFiles(t *testing.T, server *pki.Leaf) (certFile, keyFile string) {
+func writeServerFiles(t *testing.T, server *pki.Leaf, intermediates ...*x509.Certificate) (certFile, keyFile string) {
 	t.Helper()
 	key, err := pki.EncodePrivateKeyPEM(server.Signer)
 	require.NoError(t, err)
 
 	dir := t.TempDir()
 	certFile, keyFile = filepath.Join(dir, "server.crt"), filepath.Join(dir, "server.key")
-	require.NoError(t, os.WriteFile(certFile, pki.EncodeCertificatesPEM(server.Certificate), 0o600))
+	chain := append([]*x509.Certificate{server.Certificate}, intermediates...)
+	require.NoError(t, os.WriteFile(certFile, pki.EncodeCertificatesPEM(chain...), 0o600))
 	require.NoError(t, os.WriteFile(keyFile, key, 0o600))
 	return certFile, keyFile
 }
