@@ -98,6 +98,22 @@ func TestNewServerRejectedWhenCertificateExpired(t *testing.T) {
 	require.Equal(t, "inventory-api", invalid.Cert.Subject.CommonName)
 }
 
+func TestNewServerRejectedWhenHostnameDoesNotMatch(t *testing.T) {
+	root := newRootCA(t, "Root CA")
+	certFile, keyFile := writeServerFiles(t, newServerCert(t, root))
+
+	url := startServer(t, certFile, keyFile)
+
+	config := clientConfig(root)
+	config.ServerName = "fleet-api.vehicle-sharing.local"
+	_, err := newClient(config).Get(url)
+
+	var hostname x509.HostnameError
+	require.ErrorAs(t, err, &hostname)
+	require.Equal(t, "fleet-api.vehicle-sharing.local", hostname.Host)
+	require.Equal(t, "inventory-api", hostname.Certificate.Subject.CommonName)
+}
+
 func startServer(t *testing.T, certFile, keyFile string) (url string) {
 	t.Helper()
 	config, err := tlsconfig.NewServer(certFile, keyFile)
