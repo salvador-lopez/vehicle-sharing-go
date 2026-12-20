@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"vehicle-sharing-go/pkg/security/devcerts"
+	"vehicle-sharing-go/pkg/security/pki"
 )
 
 func TestWrite(t *testing.T) {
@@ -31,6 +32,13 @@ func TestWrite(t *testing.T) {
 	info, err := os.Stat(filepath.Join(dir, "server.key"))
 	require.NoError(t, err)
 	require.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+}
+
+func TestWriteFails(t *testing.T) {
+	err := devcerts.Write(t.TempDir(), "inventory-api", nil)
+
+	require.ErrorIs(t, err, pki.ErrNoDNSNames)
+	require.EqualError(t, err, "issuing server certificate: at least one DNS name is required")
 }
 
 func certPool(t *testing.T, file string) *x509.CertPool {

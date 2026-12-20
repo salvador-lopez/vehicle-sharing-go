@@ -1,6 +1,7 @@
 package devcerts
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"time"
@@ -18,7 +19,10 @@ const (
 func Write(outDir, commonName string, dnsNames []string) error {
 	root, _ := pki.NewRootCA("Vehicle Sharing Dev Root CA", rootValidity)
 	intermediate, _ := root.NewIntermediateCA("Vehicle Sharing Dev Intermediate CA", intermediateValidity)
-	server, _ := intermediate.NewServerCert(commonName, dnsNames, serverValidity)
+	server, err := intermediate.NewServerCert(commonName, dnsNames, serverValidity)
+	if err != nil {
+		return fmt.Errorf("issuing server certificate: %w", err)
+	}
 	key, _ := pki.EncodePrivateKeyPEM(server.Signer)
 
 	files := []struct {
