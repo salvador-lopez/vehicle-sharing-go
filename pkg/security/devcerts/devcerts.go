@@ -1,4 +1,4 @@
-package main
+package devcerts
 
 import (
 	"os"
@@ -15,9 +15,7 @@ const (
 	serverValidity       = 90 * day
 )
 
-func main() {}
-
-func run(outDir, commonName string, dnsNames []string) error {
+func Write(outDir, commonName string, dnsNames []string) error {
 	root, _ := pki.NewRootCA("Vehicle Sharing Dev Root CA", rootValidity)
 	intermediate, _ := root.NewIntermediateCA("Vehicle Sharing Dev Intermediate CA", intermediateValidity)
 	server, _ := intermediate.NewServerCert(commonName, dnsNames, serverValidity)

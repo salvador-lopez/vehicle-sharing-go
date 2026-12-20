@@ -1,6 +1,6 @@
 //go:build unit
 
-package main
+package devcerts_test
 
 import (
 	"crypto/tls"
@@ -10,12 +10,14 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"vehicle-sharing-go/pkg/security/devcerts"
 )
 
-func TestRun(t *testing.T) {
+func TestWrite(t *testing.T) {
 	dir := t.TempDir()
 
-	err := run(dir, "inventory-api", []string{"localhost"})
+	err := devcerts.Write(dir, "inventory-api", []string{"localhost"})
 
 	require.NoError(t, err)
 	serverCert, err := tls.LoadX509KeyPair(filepath.Join(dir, "server.crt"), filepath.Join(dir, "server.key"))
