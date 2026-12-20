@@ -14,6 +14,13 @@ All development **must** follow a strict Red → Green → Refactor cycle. Never
 
 > At every stage, wait for explicit user approval before moving to the next step.
 
+### Never write code that no test requires
+
+- Every line of production code must be required by a test that is currently failing. This includes error handling.
+- Do **not** add `if err != nil { return err }` branches, validation or fallbacks "for later". Ignore the error explicitly (`x, _ := f()`, `_ = f()`) until a test case drives that path.
+- An error path is added only in the Green step of the cycle whose failing test exercises it. Coverage must therefore stay at 100% for the code written so far.
+- Work in progress is expected to be incomplete. The remaining error paths appear as their test cases are added.
+
 ---
 
 ## Testing Strategy by Package
