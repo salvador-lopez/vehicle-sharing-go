@@ -244,6 +244,11 @@ Each phase = **Attack demo** (see the problem) → **Fix** (TDD) → **Break it 
   this order — **net/http → gin → goa** (stdlib first to see the raw `tls.Config` /
   `ListenAndServeTLS`, then how the frameworks wrap it) — and make the existing
   `-secure` flag real.
+- Dev certificates: `pkg/security/cmd/devcerts` writes `ca.crt`, `server.crt` (leaf +
+  intermediate) and `server.key` once (`make dev-certs`); services only read them. With
+  `-secure` and missing files the server **fails fast** — never falls back to plain HTTP
+  (silent downgrade). The secure run target depends on the files, so they are generated
+  only when missing and the root stays stable for clients.
 - Compare: self-signed + `curl --cacert` (pinning) vs `mkcert` vs step-ca issued cert.
 - **Public CA certificate — theoretical only** (no public domain available):
   - *Theory:* how a real issuance would work — ACME account, order, domain-control
