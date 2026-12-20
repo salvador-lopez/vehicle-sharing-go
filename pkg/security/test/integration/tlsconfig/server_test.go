@@ -21,23 +21,17 @@ import (
 const serverDNSName = "inventory-api.vehicle-sharing.local"
 
 func TestNewServer(t *testing.T) {
+	serverWithIntermediate := func(t *testing.T, root *pki.CA) (string, string) {
+		intermediate := newIntermediateCA(t, root)
+		return writeServerFiles(t, newServerCert(t, intermediate), intermediate.Certificate)
+	}
+
 	tests := []struct {
 		name             string
 		writeServerFiles func(t *testing.T, root *pki.CA) (certFile, keyFile string)
 	}{
-		{
-			name: "server issued by the root",
-			writeServerFiles: func(t *testing.T, root *pki.CA) (string, string) {
-				return writeServerFiles(t, newServerCert(t, root))
-			},
-		},
-		{
-			name: "server issued by an intermediate sent in the chain",
-			writeServerFiles: func(t *testing.T, root *pki.CA) (string, string) {
-				intermediate := newIntermediateCA(t, root)
-				return writeServerFiles(t, newServerCert(t, intermediate), intermediate.Certificate)
-			},
-		},
+		{name: "server issued by the root", writeServerFiles: serverIssuedByRoot},
+		{name: "server issued by an intermediate sent in the chain", writeServerFiles: serverWithIntermediate},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -54,64 +48,72 @@ func TestNewServer(t *testing.T) {
 	}
 }
 
-func TestNewServerRejectedByClientTrustingAnotherRoot(t *testing.T) {
-	server := newServerCert(t, newRootCA(t, "Root CA"))
-	certFile, keyFile := writeServerFiles(t, server)
-	otherRoot := newRootCA(t, "Other Root CA")
+func TestNewServerRejected(t *testing.T) {
+	serverMissingIntermediate := func(t *testing.T, root *pki.CA) (string, string) {
+		return writeServerFiles(t, newServerCert(t, newIntermediateCA(t, root)))
+	}
 
-	url := startServer(t, certFile, keyFile)
+	trustingRoot := func(_ *testing.T, root *pki.CA) *tls.Config {
+		return clientConfig(root)
+	}
+	trustingOtherRoot := func(t *testing.T, _ *pki.CA) *tls.Config {
+		return clientConfig(newRootCA(t, "Other Root CA"))
+	}
+	twoHoursExpired := func(_ *testing.T, root *pki.CA) *tls.Config {
+		config := clientConfig(root)
+		config.Time = func() time.Time { return time.Now().Add(2 * time.Hour) }
+		return config
+	}
+	forOtherHostname := func(_ *testing.T, root *pki.CA) *tls.Config {
+		config := clientConfig(root)
+		config.ServerName = "fleet-api.vehicle-sharing.local"
+		return config
+	}
 
-	_, err := newClient(clientConfig(otherRoot)).Get(url)
+	requireUnknownAuthorityErr := func(t *testing.T, err error) {
+		var unknownAuthority x509.UnknownAuthorityError
+		require.ErrorAs(t, err, &unknownAuthority)
+		require.Equal(t, "inventory-api", unknownAuthority.Cert.Subject.CommonName)
+	}
+	requireExpiredErr := func(t *testing.T, err error) {
+		var invalid x509.CertificateInvalidError
+		require.ErrorAs(t, err, &invalid)
+		require.Equal(t, x509.Expired, invalid.Reason)
+		require.Equal(t, "inventory-api", invalid.Cert.Subject.CommonName)
+	}
+	requireHostnameErr := func(t *testing.T, err error) {
+		var hostname x509.HostnameError
+		require.ErrorAs(t, err, &hostname)
+		require.Equal(t, "fleet-api.vehicle-sharing.local", hostname.Host)
+		require.Equal(t, "inventory-api", hostname.Certificate.Subject.CommonName)
+	}
 
-	var unknownAuthority x509.UnknownAuthorityError
-	require.ErrorAs(t, err, &unknownAuthority)
-	require.Equal(t, "inventory-api", unknownAuthority.Cert.Subject.CommonName)
+	tests := []struct {
+		name             string
+		writeServerFiles func(t *testing.T, root *pki.CA) (certFile, keyFile string)
+		clientConfig     func(t *testing.T, root *pki.CA) *tls.Config
+		requireErr       func(t *testing.T, err error)
+	}{
+		{name: "client trusts another root", writeServerFiles: serverIssuedByRoot, clientConfig: trustingOtherRoot, requireErr: requireUnknownAuthorityErr},
+		{name: "server chain misses the intermediate", writeServerFiles: serverMissingIntermediate, clientConfig: trustingRoot, requireErr: requireUnknownAuthorityErr},
+		{name: "server certificate expired", writeServerFiles: serverIssuedByRoot, clientConfig: twoHoursExpired, requireErr: requireExpiredErr},
+		{name: "hostname does not match", writeServerFiles: serverIssuedByRoot, clientConfig: forOtherHostname, requireErr: requireHostnameErr},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := newRootCA(t, "Root CA")
+			certFile, keyFile := tt.writeServerFiles(t, root)
+
+			url := startServer(t, certFile, keyFile)
+
+			_, err := newClient(tt.clientConfig(t, root)).Get(url)
+			tt.requireErr(t, err)
+		})
+	}
 }
 
-func TestNewServerRejectedWhenChainMissesIntermediate(t *testing.T) {
-	root := newRootCA(t, "Root CA")
-	server := newServerCert(t, newIntermediateCA(t, root))
-	certFile, keyFile := writeServerFiles(t, server)
-
-	url := startServer(t, certFile, keyFile)
-
-	_, err := newClient(clientConfig(root)).Get(url)
-
-	var unknownAuthority x509.UnknownAuthorityError
-	require.ErrorAs(t, err, &unknownAuthority)
-	require.Equal(t, "inventory-api", unknownAuthority.Cert.Subject.CommonName)
-}
-
-func TestNewServerRejectedWhenCertificateExpired(t *testing.T) {
-	root := newRootCA(t, "Root CA")
-	certFile, keyFile := writeServerFiles(t, newServerCert(t, root))
-
-	url := startServer(t, certFile, keyFile)
-
-	config := clientConfig(root)
-	config.Time = func() time.Time { return time.Now().Add(2 * time.Hour) }
-	_, err := newClient(config).Get(url)
-
-	var invalid x509.CertificateInvalidError
-	require.ErrorAs(t, err, &invalid)
-	require.Equal(t, x509.Expired, invalid.Reason)
-	require.Equal(t, "inventory-api", invalid.Cert.Subject.CommonName)
-}
-
-func TestNewServerRejectedWhenHostnameDoesNotMatch(t *testing.T) {
-	root := newRootCA(t, "Root CA")
-	certFile, keyFile := writeServerFiles(t, newServerCert(t, root))
-
-	url := startServer(t, certFile, keyFile)
-
-	config := clientConfig(root)
-	config.ServerName = "fleet-api.vehicle-sharing.local"
-	_, err := newClient(config).Get(url)
-
-	var hostname x509.HostnameError
-	require.ErrorAs(t, err, &hostname)
-	require.Equal(t, "fleet-api.vehicle-sharing.local", hostname.Host)
-	require.Equal(t, "inventory-api", hostname.Certificate.Subject.CommonName)
+func serverIssuedByRoot(t *testing.T, root *pki.CA) (certFile, keyFile string) {
+	return writeServerFiles(t, newServerCert(t, root))
 }
 
 func startServer(t *testing.T, certFile, keyFile string) (url string) {
