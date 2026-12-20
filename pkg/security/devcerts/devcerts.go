@@ -35,7 +35,9 @@ func Write(outDir, commonName string, dnsNames []string) error {
 		{"server.key", key, 0o600},
 	}
 	for _, f := range files {
-		_ = os.WriteFile(filepath.Join(outDir, f.name), f.data, f.perm)
+		if err := os.WriteFile(filepath.Join(outDir, f.name), f.data, f.perm); err != nil {
+			return fmt.Errorf("writing %s: %w", f.name, err)
+		}
 	}
 	return nil
 }

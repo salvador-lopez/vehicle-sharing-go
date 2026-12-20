@@ -35,10 +35,38 @@ func TestWrite(t *testing.T) {
 }
 
 func TestWriteFails(t *testing.T) {
-	err := devcerts.Write(t.TempDir(), "inventory-api", nil)
+	missingDir := filepath.Join(t.TempDir(), "missing")
 
-	require.ErrorIs(t, err, pki.ErrNoDNSNames)
-	require.EqualError(t, err, "issuing server certificate: at least one DNS name is required")
+	tests := []struct {
+		name     string
+		outDir   string
+		dnsNames []string
+		err      error
+		errMsg   string
+	}{
+		{
+			name:     "no DNS names",
+			outDir:   t.TempDir(),
+			dnsNames: nil,
+			err:      pki.ErrNoDNSNames,
+			errMsg:   "issuing server certificate: at least one DNS name is required",
+		},
+		{
+			name:     "output directory is missing",
+			outDir:   missingDir,
+			dnsNames: []string{"localhost"},
+			err:      os.ErrNotExist,
+			errMsg:   "writing ca.crt: open " + filepath.Join(missingDir, "ca.crt") + ": no such file or directory",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := devcerts.Write(tt.outDir, "inventory-api", tt.dnsNames)
+
+			require.ErrorIs(t, err, tt.err)
+			require.EqualError(t, err, tt.errMsg)
+		})
+	}
 }
 
 func certPool(t *testing.T, file string) *x509.CertPool {
