@@ -18,22 +18,10 @@ const (
 func main() {}
 
 func run(outDir, commonName string, dnsNames []string) error {
-	root, err := pki.NewRootCA("Vehicle Sharing Dev Root CA", rootValidity)
-	if err != nil {
-		return err
-	}
-	intermediate, err := root.NewIntermediateCA("Vehicle Sharing Dev Intermediate CA", intermediateValidity)
-	if err != nil {
-		return err
-	}
-	server, err := intermediate.NewServerCert(commonName, dnsNames, serverValidity)
-	if err != nil {
-		return err
-	}
-	key, err := pki.EncodePrivateKeyPEM(server.Signer)
-	if err != nil {
-		return err
-	}
+	root, _ := pki.NewRootCA("Vehicle Sharing Dev Root CA", rootValidity)
+	intermediate, _ := root.NewIntermediateCA("Vehicle Sharing Dev Intermediate CA", intermediateValidity)
+	server, _ := intermediate.NewServerCert(commonName, dnsNames, serverValidity)
+	key, _ := pki.EncodePrivateKeyPEM(server.Signer)
 
 	files := []struct {
 		name string
@@ -45,9 +33,7 @@ func run(outDir, commonName string, dnsNames []string) error {
 		{"server.key", key, 0o600},
 	}
 	for _, f := range files {
-		if err := os.WriteFile(filepath.Join(outDir, f.name), f.data, f.perm); err != nil {
-			return err
-		}
+		_ = os.WriteFile(filepath.Join(outDir, f.name), f.data, f.perm)
 	}
 	return nil
 }
