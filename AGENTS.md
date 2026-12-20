@@ -16,10 +16,14 @@ All development **must** follow a strict Red → Green → Refactor cycle. Never
 
 ### Never write code that no test requires
 
-- Every line of production code must be required by a test that is currently failing. This includes error handling.
-- Do **not** add `if err != nil { return err }` branches, validation or fallbacks "for later". Ignore the error explicitly (`x, _ := f()`, `_ = f()`) until a test case drives that path.
-- An error path is added only in the Green step of the cycle whose failing test exercises it. Coverage must therefore stay at 100% for the code written so far.
-- Work in progress is expected to be incomplete. The remaining error paths appear as their test cases are added.
+- Every piece of **logic** must be required by a test that is currently failing. Logic means validation, branches, fallbacks and features.
+- Do **not** add logic "for later". It is added only in the Green step of the cycle whose failing test exercises it.
+- **Errors returned by calls are the exception.** Never ignore them (`x, _ := f()`, `_ = f()`).
+  - Always propagate them, wrapped with context: `return fmt.Errorf("issuing root CA: %w", err)`.
+  - This applies even when the error cannot happen today, for example a call with constant input or a `crypto/rand` failure. An ignored error is a hidden assumption about another package, and it turns into a silent bug or a nil-pointer panic if that package changes.
+  - Reachable error paths still go through Red → Green like any other behaviour.
+- Coverage must be 100% except for these unreachable `return err` branches. List them explicitly whenever coverage is reported.
+- Work in progress is expected to be incomplete. The remaining behaviour appears as its test cases are added.
 
 ---
 
