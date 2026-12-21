@@ -73,6 +73,19 @@ func (s *bootstrapIntegrationSuite) TestNewMigratesTables() {
 	s.Require().True(migrator.HasTable(&modelpkg.OutboxRecord{}))
 }
 
+func (s *bootstrapIntegrationSuite) TestNewFailsWhenMigrationFails() {
+	db := s.Conn().Db()
+	s.Require().NoError(db.Migrator().DropTable(&model.Car{}))
+	s.T().Cleanup(func() { s.Require().NoError(db.Migrator().DropTable(&model.Car{})) })
+	// Duplicated VINs make adding the unique VIN index fail.
+	s.Require().NoError(db.Exec("CREATE TABLE cars (id varchar(36) PRIMARY KEY, vin_number varchar(17))").Error)
+	s.Require().NoError(db.Exec("INSERT INTO cars (id, vin_number) VALUES (?, ?), (?, ?)", uuid.New(), vin, uuid.New(), vin).Error)
+
+	_, err := s.newDependencies()
+
+	s.Require().ErrorContains(err, "auto-migrating models")
+}
+
 func (s *bootstrapIntegrationSuite) newDependencies() (*bootstrap.Dependencies, error) {
 	return bootstrap.New(bootstrap.Config{DSN: s.DSNConfig()})
 }
