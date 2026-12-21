@@ -52,3 +52,12 @@ func (s *bootstrapIntegrationSuite) TestNewWiresCreateCarHandler() {
 	var outboxRecord modelpkg.OutboxRecord
 	s.Require().NoError(s.Conn().Db().Where(byAggregateIDClause, s.carID).First(&outboxRecord).Error)
 }
+
+func (s *bootstrapIntegrationSuite) TestNewFailsWhenDatabaseIsUnreachable() {
+	dsn := s.DSNConfig()
+	dsn.Password = "wrong-password"
+
+	_, err := bootstrap.New(bootstrap.Config{DSN: dsn})
+
+	s.Require().ErrorContains(err, "creating db connection")
+}
