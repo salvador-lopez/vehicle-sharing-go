@@ -4,6 +4,7 @@ package httpserver_test
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"sync"
 	"testing"
@@ -15,7 +16,8 @@ const runStillRunning = "run still running after context cancellation"
 
 func TestRun(t *testing.T) {
 	client := &http.Client{Timeout: runStopTimeout}
-	url, cancel, result := run(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	listener, url := listen(t)
+	cancel, result := run(listener, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
 
@@ -35,7 +37,8 @@ func TestRunShutdownTimesOutWithInFlightRequest(t *testing.T) {
 	started.Add(1)
 	release.Add(1)
 	t.Cleanup(release.Done)
-	url, cancel, result := run(t, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+	listener, url := listen(t)
+	cancel, result := run(listener, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		started.Done()
 		release.Wait()
 	}))
@@ -44,4 +47,14 @@ func TestRunShutdownTimesOutWithInFlightRequest(t *testing.T) {
 
 	cancel()
 	require.ErrorIs(t, receive(t, result, runStillRunning), context.DeadlineExceeded)
+}
+
+func TestRunReturnsServeError(t *testing.T) {
+	listener, _ := listen(t)
+	require.NoError(t, listener.Close())
+
+	cancel, result := run(listener, nil)
+	t.Cleanup(cancel)
+
+	require.ErrorIs(t, receive(t, result, "run did not return the serve error"), net.ErrClosed)
 }
