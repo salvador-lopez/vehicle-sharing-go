@@ -15,14 +15,17 @@ import (
 	"vehicle-sharing-go/pkg/security/pki"
 )
 
+const serverCommonName = "inventory-api"
+
 func TestWrite(t *testing.T) {
 	dir := t.TempDir()
 
-	err := devcerts.Write(dir, "inventory-api", []string{"localhost"})
+	err := devcerts.Write(dir, serverCommonName, []string{"localhost"})
 
 	require.NoError(t, err)
 	serverCert, err := tls.LoadX509KeyPair(filepath.Join(dir, "server.crt"), filepath.Join(dir, "server.key"))
 	require.NoError(t, err)
+	require.Equal(t, serverCommonName, serverCert.Leaf.Subject.CommonName)
 	_, err = serverCert.Leaf.Verify(x509.VerifyOptions{
 		DNSName:       "localhost",
 		Roots:         certPool(t, filepath.Join(dir, "ca.crt")),
@@ -61,7 +64,7 @@ func TestWriteFails(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := devcerts.Write(tt.outDir, "inventory-api", tt.dnsNames)
+			err := devcerts.Write(tt.outDir, serverCommonName, tt.dnsNames)
 
 			require.ErrorIs(t, err, tt.err)
 			require.EqualError(t, err, tt.errMsg)
