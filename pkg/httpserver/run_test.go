@@ -5,22 +5,19 @@ package httpserver_test
 import (
 	"context"
 	"net/http"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/require"
-
-	"vehicle-sharing-go/pkg/httpserver"
 )
 
+const runStillRunning = "run still running after context cancellation"
+
 func TestRun(t *testing.T) {
-	listener, url := listen(t)
-	client := &http.Client{Timeout: serveStopTimeout}
-	server := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	client := &http.Client{Timeout: runStopTimeout}
+	url, cancel, result := run(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
-	})}
-	ctx, cancel := context.WithCancel(context.Background())
-	run := make(chan error, 1)
-	go func() { run <- httpserver.Run(ctx, server, listener, shutdownTimeout) }()
+	}))
 
 	resp, err := client.Get(url)
 	require.NoError(t, err)
@@ -28,7 +25,23 @@ func TestRun(t *testing.T) {
 	require.Equal(t, http.StatusNoContent, resp.StatusCode)
 
 	cancel()
-	require.NoError(t, receive(t, run, "run still running after context cancellation"))
+	require.NoError(t, receive(t, result, runStillRunning))
 	_, err = client.Get(url)
 	require.Error(t, err)
+}
+
+func TestRunShutdownTimesOutWithInFlightRequest(t *testing.T) {
+	var started, release sync.WaitGroup
+	started.Add(1)
+	release.Add(1)
+	t.Cleanup(release.Done)
+	url, cancel, result := run(t, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		started.Done()
+		release.Wait()
+	}))
+	go func() { _, _ = http.Get(url) }()
+	started.Wait()
+
+	cancel()
+	require.ErrorIs(t, receive(t, result, runStillRunning), context.DeadlineExceeded)
 }

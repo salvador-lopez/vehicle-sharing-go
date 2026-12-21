@@ -15,32 +15,20 @@ import (
 )
 
 const (
-	serveStopTimeout = time.Second
-	shutdownTimeout  = 10 * time.Millisecond
+	runStopTimeout  = time.Second
+	shutdownTimeout = 10 * time.Millisecond
 )
 
-func listen(t *testing.T) (net.Listener, string) {
+// run starts httpserver.Run with handler on a free local port and returns its URL,
+// a function that cancels its context and the channel that receives its result.
+func run(t *testing.T, handler http.Handler) (string, context.CancelFunc, <-chan error) {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
-	return listener, "http://" + listener.Addr().String()
-}
-
-func serve(t *testing.T, handler http.Handler) (*http.Server, <-chan error, string) {
-	t.Helper()
-	listener, url := listen(t)
-	server := &http.Server{Handler: handler}
-	served := make(chan error, 1)
-	go func() { served <- server.Serve(listener) }()
-	return server, served, url
-}
-
-func shutdownOnCancel(server *http.Server) <-chan error {
 	ctx, cancel := context.WithCancel(context.Background())
-	shutdown := make(chan error, 1)
-	go func() { shutdown <- httpserver.ShutdownOnDone(ctx, server, shutdownTimeout) }()
-	cancel()
-	return shutdown
+	result := make(chan error, 1)
+	go func() { result <- httpserver.Run(ctx, &http.Server{Handler: handler}, listener, shutdownTimeout) }()
+	return "http://" + listener.Addr().String(), cancel, result
 }
 
 // receive returns the next error from errs, failing the test with failure if none arrives in time.
@@ -49,7 +37,7 @@ func receive(t *testing.T, errs <-chan error, failure string) error {
 	select {
 	case err := <-errs:
 		return err
-	case <-time.After(serveStopTimeout):
+	case <-time.After(runStopTimeout):
 		t.Fatal(failure)
 		return nil
 	}

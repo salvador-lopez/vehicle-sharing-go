@@ -11,5 +11,8 @@ import (
 // waiting at most timeout for in-flight requests to finish.
 func Run(ctx context.Context, server *http.Server, listener net.Listener, timeout time.Duration) error {
 	go server.Serve(listener)
-	return ShutdownOnDone(ctx, server, timeout)
+	<-ctx.Done()
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	return server.Shutdown(shutdownCtx)
 }
