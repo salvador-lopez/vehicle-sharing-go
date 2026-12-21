@@ -80,3 +80,37 @@ The project is organized by application contexts under `app/` (one app per conte
   - `pkg/{name}/test/integration` (for example, `pkg/database/test/integration`, `pkg/domain/test/integration`, `pkg/message-relay/test/integration`)
 - Coverage target for integration tests is **100%** for the impacted integration package/scope.
 - When adding or updating integration tests, run them with coverage enabled and do not consider the task complete until the required 100% coverage is confirmed.
+
+---
+
+## CLI Commands (cobra)
+
+Every executable is a [cobra](https://github.com/spf13/cobra) command.
+
+### Location
+- Commands live in the application that runs them: `app/{context}/cmd/...` (e.g. `app/inventory/cmd/vehicle/message-relay`, `app/inventory/cmd/devcerts`).
+- `pkg/` only holds reusable libraries, never `main` packages. Shared CLI helpers (e.g. `pkg/cmd.InitConfig`) are the exception because they are libraries too.
+
+### Layout
+```
+app/{context}/cmd/{name}/
+├── main.go        // package main: only calls cmd.Execute()
+└── cmd/
+    ├── root.go    // rootCmd, Execute(), flags and config initialisation
+    └── {sub}.go   // one file per subcommand (e.g. message_relay.go with runCmd)
+```
+- `Execute()` runs `rootCmd.Execute()` and calls `os.Exit(1)` on error.
+- Use `RunE` and return errors; never call `os.Exit` or `log.Fatal` inside a command.
+- Set `SilenceUsage: true` on commands whose `RunE` can fail at runtime, so the error is not buried under the usage text.
+- Use long flags (`--out`, `--cn`) and call them that way from Makefiles.
+
+### Configuration
+- Commands that need configuration files use viper through `pkg/cmd`: `cobra.OnInitialize` + `cmd.InitConfig(cmd.NewConfigYaml(path, name))`, with a committed `{name}.yaml.dist` and a gitignored `{name}.yaml`.
+- Commands driven only by flags (e.g. `devcerts`) skip viper and subcommands: a single `rootCmd` with flags and `RunE`.
+
+### Testing
+- Commands are thin glue: parse flags/config, build dependencies, call a library. They are not unit tested.
+- All logic (parsing, validation, generation) lives in a library package and follows the TDD workflow above (e.g. `devcerts.ParseDNSNames`, `devcerts.Write`).
+- Verify commands manually (run them, check exit codes and output) and report how they were verified.
+
+> `app/inventory/cmd/vehicle/rest-api` still uses the standard `flag` package. It is legacy; migrate it to cobra before adding new flags to it.
