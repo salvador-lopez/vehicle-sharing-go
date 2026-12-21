@@ -19,6 +19,7 @@ type DatabaseSuite struct {
 	ctx       context.Context
 	cancelFun context.CancelFunc
 	conn      *gormpkg.Connection
+	dsnConfig gormpkg.DSNConfig
 }
 
 func (s *DatabaseSuite) Ctx() context.Context {
@@ -29,6 +30,10 @@ func (s *DatabaseSuite) Conn() *gormpkg.Connection {
 	return s.conn
 }
 
+func (s *DatabaseSuite) DSNConfig() gormpkg.DSNConfig {
+	return s.dsnConfig
+}
+
 func (s *DatabaseSuite) SetupSuite() {
 	s.createDb()
 }
@@ -37,7 +42,7 @@ func (s *DatabaseSuite) createDb() {
 	port, err := strconv.Atoi(os.Getenv("MYSQL_PORT"))
 	s.Require().NoError(err)
 
-	dsnConfig := gormpkg.DSNConfig{
+	s.dsnConfig = gormpkg.DSNConfig{
 		UserName:     os.Getenv("MYSQL_USER"),
 		Password:     os.Getenv("MYSQL_PASSWORD"),
 		DatabaseName: os.Getenv("MYSQL_DATABASE"),
@@ -45,7 +50,7 @@ func (s *DatabaseSuite) createDb() {
 		Port:         port,
 	}
 	dbConfig := &gormpkg.Config{}
-	s.conn, err = gormpkg.NewConnectionFromConfig(dbConfig, dsnConfig, &gormdb.Config{})
+	s.conn, err = gormpkg.NewConnectionFromConfig(dbConfig, s.dsnConfig, &gormdb.Config{})
 	s.Require().NoError(err)
 }
 

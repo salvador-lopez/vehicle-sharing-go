@@ -1,0 +1,54 @@
+//go:build integration
+
+package bootstrap_test
+
+import (
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/suite"
+
+	"vehicle-sharing-go/app/inventory/cmd/vehicle/rest-api/bootstrap"
+	"vehicle-sharing-go/app/inventory/internal/vehicle/command"
+	"vehicle-sharing-go/app/inventory/internal/vehicle/database/gorm/model"
+	modelpkg "vehicle-sharing-go/pkg/database/gorm/model"
+	"vehicle-sharing-go/pkg/database/test/integration/gorm"
+)
+
+const (
+	vin                 = "4Y1SL65848Z411439"
+	byAggregateIDClause = "aggregate_id = ?"
+)
+
+type bootstrapIntegrationSuite struct {
+	gorm.DatabaseSuite
+	carID uuid.UUID
+}
+
+func TestBootstrapIntegrationSuite(t *testing.T) {
+	suite.Run(t, new(bootstrapIntegrationSuite))
+}
+
+func (s *bootstrapIntegrationSuite) SetupTest() {
+	s.DatabaseSuite.SetupTest()
+	s.carID = uuid.New()
+}
+
+func (s *bootstrapIntegrationSuite) TearDownTest() {
+	s.Conn().Db().Delete(&model.Car{}, s.carID)
+	s.Conn().Db().Where(byAggregateIDClause, s.carID).Delete(&modelpkg.OutboxRecord{})
+	s.DatabaseSuite.TearDownTest()
+}
+
+func (s *bootstrapIntegrationSuite) TestNewWiresCreateCarHandler() {
+	deps, err := bootstrap.New(bootstrap.Config{DSN: s.DSNConfig()})
+	s.Require().NoError(err)
+
+	err = deps.CreateCarHandler.Handle(s.Ctx(), &command.CreateCar{ID: s.carID, VIN: vin, Color: "red"})
+	s.Require().NoError(err)
+
+	var car model.Car
+	s.Require().NoError(s.Conn().Db().First(&car, s.carID).Error)
+	var outboxRecord modelpkg.OutboxRecord
+	s.Require().NoError(s.Conn().Db().Where(byAggregateIDClause, s.carID).First(&outboxRecord).Error)
+}
