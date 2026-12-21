@@ -10,8 +10,28 @@ import (
 	"vehicle-sharing-go/pkg/security/devcerts"
 )
 
-func TestParseDNSNames(t *testing.T) {
-	dnsNames := devcerts.ParseDNSNames("localhost,inventory-api.vehicle-sharing.local")
+const internalDNSName = "inventory-api.vehicle-sharing.local"
 
-	require.Equal(t, []string{"localhost", "inventory-api.vehicle-sharing.local"}, dnsNames)
+func TestParseDNSNames(t *testing.T) {
+	tests := []struct {
+		name     string
+		s        string
+		dnsNames []string
+	}{
+		{
+			name:     "comma-separated names",
+			s:        serverDNSName + "," + internalDNSName,
+			dnsNames: []string{serverDNSName, internalDNSName},
+		},
+		{
+			name:     "empty string",
+			s:        "",
+			dnsNames: nil,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			require.Equal(t, tt.dnsNames, devcerts.ParseDNSNames(tt.s))
+		})
+	}
 }
