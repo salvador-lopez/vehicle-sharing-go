@@ -27,6 +27,16 @@ integration-test: export MYSQL_PORT=$(mysqlPort)
 integration-test: goa-gen-vehicle mock-gen
 	@CGO_ENABLED=1 go test ./... -tags=integration -p 1 -race
 
+# Dev TLS certificates: generated only when missing. Delete certs/ to regenerate.
+dev-certs: certs/server.crt
+
+certs/server.crt:
+	mkdir -p certs
+	go run ./cmd/devcerts \
+		--out certs \
+		--cn inventory-api \
+		--dns localhost,inventory-api.vehicle-sharing.local
+
 # OPENAPI 3 Generation approaches:
 
 goa-gen-vehicle:
