@@ -4,10 +4,7 @@ import (
 	"context"
 	"log"
 	"net/http"
-	"net/url"
 	"os"
-	"sync"
-	"time"
 	"vehicle-sharing-go/app/inventory/internal/vehicle/command"
 	"vehicle-sharing-go/app/inventory/internal/vehicle/database/gorm"
 	"vehicle-sharing-go/app/inventory/internal/vehicle/handler/goa/gen/car"
@@ -20,18 +17,13 @@ import (
 	carsvr "vehicle-sharing-go/app/inventory/internal/vehicle/handler/goa/gen/http/car/server"
 )
 
-// HandleHTTPServer starts configures and starts a HTTP server on the given
-// URL. It shuts down the server if any error is received in the error channel.
-func HandleHTTPServer(
-	ctx context.Context,
-	u *url.URL,
+// NewHandler returns the API routes generated from the goa design.
+func NewHandler(
 	carQueryService *gorm.CarProjectionRepository,
 	createCarHandler *command.CreateCarHandler,
-	wg *sync.WaitGroup,
-	errc chan error,
 	logger *log.Logger,
 	debug bool,
-) {
+) http.Handler {
 
 	// Setup goa log adapter.
 	var (
@@ -89,35 +81,10 @@ func HandleHTTPServer(
 		handler = httpmdlwr.RequestID()(handler)
 	}
 
-	// Start HTTP server using default configuration, change the code to
-	// configure the server as required by your service.
-	srv := &http.Server{Addr: u.Host, Handler: handler, ReadHeaderTimeout: time.Second * 60}
 	for _, m := range carServer.Mounts {
 		logger.Printf("HTTP %q mounted on %s %s", m.Method, m.Verb, m.Pattern)
 	}
-
-	(*wg).Add(1)
-	go func() {
-		defer (*wg).Done()
-
-		// Start HTTP server in a separate goroutine.
-		go func() {
-			logger.Printf("HTTP server listening on %q", u.Host)
-			errc <- srv.ListenAndServe()
-		}()
-
-		<-ctx.Done()
-		logger.Printf("shutting down HTTP server at %q", u.Host)
-
-		// Shutdown gracefully with a 30s timeout.
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-
-		err := srv.Shutdown(ctx)
-		if err != nil {
-			logger.Printf("failed to shutdown: %v", err)
-		}
-	}()
+	return handler
 }
 
 // errorHandler returns a function that writes and logs the given error.

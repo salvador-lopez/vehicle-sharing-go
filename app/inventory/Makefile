@@ -54,6 +54,9 @@ swaggo-gen-vehicle:
 run-rest-api-goa:
 	go run ./cmd/vehicle/rest-api goa
 
+run-rest-api-goa-secure: dev-certs
+	go run ./cmd/vehicle/rest-api goa --secure
+
 run-rest-api-net-http:
 	go run ./cmd/vehicle/rest-api net-http
 
@@ -62,3 +65,6 @@ run-rest-api-net-http-secure: dev-certs
 
 run-rest-api-gin:
 	go run ./cmd/vehicle/rest-api gin
+
+run-rest-api-gin-secure: dev-certs
+	go run ./cmd/vehicle/rest-api gin --secure

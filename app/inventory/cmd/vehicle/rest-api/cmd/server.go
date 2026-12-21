@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"net/http"
 	"net/url"
 	"os"
 	"os/signal"
-	"sync"
 	"syscall"
 	"time"
 
@@ -22,26 +22,28 @@ import (
 	gormpkg "vehicle-sharing-go/pkg/database/gorm"
 	modelpkg "vehicle-sharing-go/pkg/database/gorm/model"
 	commandpkg "vehicle-sharing-go/pkg/domain/event"
+	"vehicle-sharing-go/pkg/httpserver"
 	"vehicle-sharing-go/pkg/security/tlsconfig"
 )
 
 const defaultAddr = "http://localhost:8088/api/inventory/vehicles"
 
-// server holds everything a server library needs to start serving the API.
-type server struct {
-	ctx              context.Context
-	shutdownHook     shutdownHookFunc
+const (
+	readHeaderTimeout = time.Minute
+	shutdownTimeout   = 5 * time.Second
+)
+
+// dependencies holds everything a server library needs to build the API handler.
+type dependencies struct {
 	url              *url.URL
-	tlsConfig        *tls.Config
 	carQueryService  *gorm.CarProjectionRepository
 	createCarHandler *command.CreateCarHandler
-	wg               *sync.WaitGroup
-	errc             chan error
 	logger           *log.Logger
 }
 
-// serve builds the dependencies, starts the server with the given library and blocks until a signal or server error.
-func serve(library string, start func(s server)) error {
+// serve builds the dependencies and the handler of the given library, then serves it
+// until SIGINT/SIGTERM (graceful shutdown) or a server error.
+func serve(library string, newHandler func(ctx context.Context, d dependencies) http.Handler) error {
 	logger := log.New(os.Stderr, fmt.Sprintf("[inventory-vehicles-rest-api-%s] ", library), log.Ltime)
 
 	if host != "localhost" {
@@ -89,33 +91,30 @@ func serve(library string, start func(s server)) error {
 	carQueryService := gorm.NewCarProjectionRepository(dbConn.Db())
 	createCarHandler := command.NewCreateCarHandler(uuid.New, time.Now, carRepo, dbConn, aggRootEventPublisher)
 
-	// Used by both the signal handler and the server goroutines to stop the main goroutine.
-	errc := make(chan error)
-	go func() {
-		c := make(chan os.Signal, 1)
-		signal.Notify(c, syscall.SIGINT, syscall.SIGTERM)
-		errc <- fmt.Errorf("%s", <-c)
-	}()
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
 
-	var wg sync.WaitGroup
-	ctx, cancel := context.WithCancel(context.Background())
+	listener, err := net.Listen("tcp", u.Host)
+	if err != nil {
+		return fmt.Errorf("listening on %s: %w", u.Host, err)
+	}
 
-	start(server{
-		ctx:              ctx,
-		shutdownHook:     registerShutdownHook(ctx, logger),
-		url:              u,
-		tlsConfig:        tlsConfig,
-		carQueryService:  carQueryService,
-		createCarHandler: createCarHandler,
-		wg:               &wg,
-		errc:             errc,
-		logger:           logger,
-	})
+	server := &http.Server{
+		Handler: newHandler(ctx, dependencies{
+			url:              u,
+			carQueryService:  carQueryService,
+			createCarHandler: createCarHandler,
+			logger:           logger,
+		}),
+		TLSConfig:         tlsConfig,
+		ReadHeaderTimeout: readHeaderTimeout,
+	}
 
-	logger.Printf("exiting (%v)", <-errc)
-	cancel()
-	wg.Wait()
-	logger.Println("exited")
+	logger.Printf("%s listening on %s", library, u)
+	if err := httpserver.Run(ctx, server, listener, shutdownTimeout); err != nil {
+		return fmt.Errorf("serving %s: %w", library, err)
+	}
+	logger.Println("shut down gracefully")
 	return nil
 }
 
