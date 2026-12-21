@@ -11,12 +11,14 @@ import (
 	"vehicle-sharing-go/app/inventory/cmd/vehicle/rest-api/bootstrap"
 	"vehicle-sharing-go/app/inventory/internal/vehicle/command"
 	"vehicle-sharing-go/app/inventory/internal/vehicle/database/gorm/model"
+	"vehicle-sharing-go/app/inventory/internal/vehicle/projection"
 	modelpkg "vehicle-sharing-go/pkg/database/gorm/model"
 	"vehicle-sharing-go/pkg/database/test/integration/gorm"
 )
 
 const (
 	vin                 = "4Y1SL65848Z411439"
+	color               = "red"
 	byAggregateIDClause = "aggregate_id = ?"
 )
 
@@ -44,7 +46,7 @@ func (s *bootstrapIntegrationSuite) TestNewWiresCreateCarHandler() {
 	deps, err := s.newDependencies()
 	s.Require().NoError(err)
 
-	err = deps.CreateCarHandler.Handle(s.Ctx(), &command.CreateCar{ID: s.carID, VIN: vin, Color: "red"})
+	err = deps.CreateCarHandler.Handle(s.Ctx(), &command.CreateCar{ID: s.carID, VIN: vin, Color: color})
 	s.Require().NoError(err)
 
 	var car model.Car
@@ -84,6 +86,23 @@ func (s *bootstrapIntegrationSuite) TestNewFailsWhenMigrationFails() {
 	_, err := s.newDependencies()
 
 	s.Require().ErrorContains(err, "auto-migrating models")
+}
+
+func (s *bootstrapIntegrationSuite) TestNewWiresCarQueryService() {
+	db := s.Conn().Db()
+	// The car projection table is owned and migrated by the Kafka consumer, not by the rest-api.
+	s.Require().NoError(db.AutoMigrate(&model.CarProjection{}))
+	stored := &projection.Car{ID: s.carID, VINData: &projection.VINData{VIN: vin}, Color: color}
+	s.Require().NoError(db.Create(&model.CarProjection{Car: stored}).Error)
+	s.T().Cleanup(func() { s.Require().NoError(db.Delete(&model.CarProjection{}, s.carID).Error) })
+	deps, err := s.newDependencies()
+	s.Require().NoError(err)
+
+	found, err := deps.CarQueryService.Find(s.Ctx(), s.carID)
+
+	s.Require().NoError(err)
+	s.Require().Equal(s.carID, found.ID)
+	s.Require().Equal(color, found.Color)
 }
 
 func (s *bootstrapIntegrationSuite) newDependencies() (*bootstrap.Dependencies, error) {

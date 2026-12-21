@@ -24,6 +24,7 @@ type Config struct {
 // Dependencies holds what the rest-api handlers need.
 type Dependencies struct {
 	CreateCarHandler *command.CreateCarHandler
+	CarQueryService  *gorm.CarProjectionRepository
 }
 
 // New connects to the database, migrates the write models and wires the rest-api dependencies.
@@ -39,5 +40,6 @@ func New(cfg Config) (*Dependencies, error) {
 	evtPublisher := event.NewAgRootEventPublisher(gormpkg.NewOutboxRepository(dbConn))
 	return &Dependencies{
 		CreateCarHandler: command.NewCreateCarHandler(uuid.New, time.Now, carRepo, dbConn, evtPublisher),
+		CarQueryService:  gorm.NewCarProjectionRepository(dbConn.Db()),
 	}, nil
 }
