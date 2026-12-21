@@ -112,5 +112,3 @@ app/{context}/cmd/{name}/
 - Commands are thin glue: parse flags/config, build dependencies, call a library. They are not unit tested.
 - All logic (parsing, validation, generation) lives in a library package and follows the TDD workflow above (e.g. `devcerts.ParseDNSNames`, `devcerts.Write`).
 - Verify commands manually (run them, check exit codes and output) and report how they were verified.
-
-> `app/inventory/cmd/vehicle/rest-api` still uses the standard `flag` package. It is legacy; migrate it to cobra before adding new flags to it.

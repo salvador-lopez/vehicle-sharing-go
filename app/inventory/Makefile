@@ -52,13 +52,13 @@ swaggo-gen-vehicle:
 	  	--v3.1 true
 
 run-rest-api-goa:
-	go run ./cmd/vehicle/rest-api --server-library=goa
+	go run ./cmd/vehicle/rest-api goa
 
 run-rest-api-net-http:
-	go run ./cmd/vehicle/rest-api --server-library=net-http
+	go run ./cmd/vehicle/rest-api net-http
 
 run-rest-api-net-http-secure: dev-certs
-	go run ./cmd/vehicle/rest-api --server-library=net-http --secure
+	go run ./cmd/vehicle/rest-api net-http --secure
 
 run-rest-api-gin:
-	go run ./cmd/vehicle/rest-api --server-library=gin
+	go run ./cmd/vehicle/rest-api gin
