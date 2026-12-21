@@ -11,7 +11,12 @@ import (
 // waiting at most timeout for in-flight requests to finish.
 func Run(ctx context.Context, server *http.Server, listener net.Listener, timeout time.Duration) error {
 	served := make(chan error, 1)
-	go func() { served <- server.Serve(listener) }()
+	serve := func() error { return server.Serve(listener) }
+	if server.TLSConfig != nil {
+		// Empty file names: the certificate is already in server.TLSConfig.
+		serve = func() error { return server.ServeTLS(listener, "", "") }
+	}
+	go func() { served <- serve() }()
 	select {
 	case err := <-served:
 		return err
