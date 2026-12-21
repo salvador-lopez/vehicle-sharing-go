@@ -10,7 +10,9 @@ import (
 
 	"vehicle-sharing-go/app/inventory/internal/vehicle/command"
 	"vehicle-sharing-go/app/inventory/internal/vehicle/database/gorm"
+	"vehicle-sharing-go/app/inventory/internal/vehicle/database/gorm/model"
 	gormpkg "vehicle-sharing-go/pkg/database/gorm"
+	modelpkg "vehicle-sharing-go/pkg/database/gorm/model"
 	"vehicle-sharing-go/pkg/domain/event"
 )
 
@@ -24,11 +26,14 @@ type Dependencies struct {
 	CreateCarHandler *command.CreateCarHandler
 }
 
-// New connects to the database and wires the rest-api dependencies.
+// New connects to the database, migrates the write models and wires the rest-api dependencies.
 func New(cfg Config) (*Dependencies, error) {
 	dbConn, err := gormpkg.NewConnectionFromConfig(&gormpkg.Config{}, cfg.DSN, &gormdb.Config{})
 	if err != nil {
 		return nil, fmt.Errorf("creating db connection: %w", err)
+	}
+	if err := dbConn.Db().AutoMigrate(&model.Car{}, &modelpkg.OutboxRecord{}); err != nil {
+		return nil, fmt.Errorf("auto-migrating models: %w", err)
 	}
 	carRepo := gorm.NewCarRepository(dbConn)
 	evtPublisher := event.NewAgRootEventPublisher(gormpkg.NewOutboxRepository(dbConn))

@@ -41,7 +41,7 @@ func (s *bootstrapIntegrationSuite) TearDownTest() {
 }
 
 func (s *bootstrapIntegrationSuite) TestNewWiresCreateCarHandler() {
-	deps, err := bootstrap.New(bootstrap.Config{DSN: s.DSNConfig()})
+	deps, err := s.newDependencies()
 	s.Require().NoError(err)
 
 	err = deps.CreateCarHandler.Handle(s.Ctx(), &command.CreateCar{ID: s.carID, VIN: vin, Color: "red"})
@@ -60,4 +60,19 @@ func (s *bootstrapIntegrationSuite) TestNewFailsWhenDatabaseIsUnreachable() {
 	_, err := bootstrap.New(bootstrap.Config{DSN: dsn})
 
 	s.Require().ErrorContains(err, "creating db connection")
+}
+
+func (s *bootstrapIntegrationSuite) TestNewMigratesTables() {
+	migrator := s.Conn().Db().Migrator()
+	s.Require().NoError(migrator.DropTable(&model.Car{}, &modelpkg.OutboxRecord{}))
+
+	_, err := s.newDependencies()
+	s.Require().NoError(err)
+
+	s.Require().True(migrator.HasTable(&model.Car{}))
+	s.Require().True(migrator.HasTable(&modelpkg.OutboxRecord{}))
+}
+
+func (s *bootstrapIntegrationSuite) newDependencies() (*bootstrap.Dependencies, error) {
+	return bootstrap.New(bootstrap.Config{DSN: s.DSNConfig()})
 }
