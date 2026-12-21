@@ -15,24 +15,27 @@ import (
 	"vehicle-sharing-go/pkg/security/pki"
 )
 
-const serverCommonName = "inventory-api"
+const (
+	serverCommonName = "inventory-api"
+	serverDNSName    = "localhost"
+)
 
 func TestWrite(t *testing.T) {
 	dir := t.TempDir()
 
-	err := devcerts.Write(dir, serverCommonName, []string{"localhost"})
+	err := devcerts.Write(dir, serverCommonName, []string{serverDNSName})
 
 	require.NoError(t, err)
-	serverCert, err := tls.LoadX509KeyPair(filepath.Join(dir, "server.crt"), filepath.Join(dir, "server.key"))
+	serverCert, err := tls.LoadX509KeyPair(filepath.Join(dir, devcerts.ServerCertFile), filepath.Join(dir, devcerts.ServerKeyFile))
 	require.NoError(t, err)
 	require.Equal(t, serverCommonName, serverCert.Leaf.Subject.CommonName)
 	_, err = serverCert.Leaf.Verify(x509.VerifyOptions{
-		DNSName:       "localhost",
-		Roots:         certPool(t, filepath.Join(dir, "ca.crt")),
-		Intermediates: certPool(t, filepath.Join(dir, "server.crt")),
+		DNSName:       serverDNSName,
+		Roots:         certPool(t, filepath.Join(dir, devcerts.CAFile)),
+		Intermediates: certPool(t, filepath.Join(dir, devcerts.ServerCertFile)),
 	})
 	require.NoError(t, err)
-	info, err := os.Stat(filepath.Join(dir, "server.key"))
+	info, err := os.Stat(filepath.Join(dir, devcerts.ServerKeyFile))
 	require.NoError(t, err)
 	require.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 }
@@ -57,9 +60,9 @@ func TestWriteFails(t *testing.T) {
 		{
 			name:     "output directory is missing",
 			outDir:   missingDir,
-			dnsNames: []string{"localhost"},
+			dnsNames: []string{serverDNSName},
 			err:      os.ErrNotExist,
-			errMsg:   "writing ca.crt: open " + filepath.Join(missingDir, "ca.crt") + ": no such file or directory",
+			errMsg:   "writing ca.crt: open " + filepath.Join(missingDir, devcerts.CAFile) + ": no such file or directory",
 		},
 	}
 	for _, tt := range tests {

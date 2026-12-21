@@ -10,6 +10,15 @@ import (
 )
 
 const (
+	CAFile         = "ca.crt"
+	ServerCertFile = "server.crt"
+	ServerKeyFile  = "server.key"
+)
+
+const (
+	rootCommonName         = "Vehicle Sharing Dev Root CA"
+	intermediateCommonName = "Vehicle Sharing Dev Intermediate CA"
+
 	day                  = 24 * time.Hour
 	rootValidity         = 365 * day
 	intermediateValidity = 180 * day
@@ -17,11 +26,11 @@ const (
 )
 
 func Write(outDir, commonName string, dnsNames []string) error {
-	root, err := pki.NewRootCA("Vehicle Sharing Dev Root CA", rootValidity)
+	root, err := pki.NewRootCA(rootCommonName, rootValidity)
 	if err != nil {
 		return fmt.Errorf("issuing root CA: %w", err)
 	}
-	intermediate, err := root.NewIntermediateCA("Vehicle Sharing Dev Intermediate CA", intermediateValidity)
+	intermediate, err := root.NewIntermediateCA(intermediateCommonName, intermediateValidity)
 	if err != nil {
 		return fmt.Errorf("issuing intermediate CA: %w", err)
 	}
@@ -39,9 +48,9 @@ func Write(outDir, commonName string, dnsNames []string) error {
 		data []byte
 		perm os.FileMode
 	}{
-		{"ca.crt", pki.EncodeCertificatesPEM(root.Certificate), 0o644},
-		{"server.crt", pki.EncodeCertificatesPEM(server.Certificate, intermediate.Certificate), 0o644},
-		{"server.key", key, 0o600},
+		{CAFile, pki.EncodeCertificatesPEM(root.Certificate), 0o644},
+		{ServerCertFile, pki.EncodeCertificatesPEM(server.Certificate, intermediate.Certificate), 0o644},
+		{ServerKeyFile, key, 0o600},
 	}
 	for _, f := range files {
 		if err := os.WriteFile(filepath.Join(outDir, f.name), f.data, f.perm); err != nil {
