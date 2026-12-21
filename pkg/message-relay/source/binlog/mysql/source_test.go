@@ -9,6 +9,7 @@ import (
 
 	"github.com/go-mysql-org/go-mysql/canal"
 	"github.com/go-mysql-org/go-mysql/mysql"
+	"github.com/go-mysql-org/go-mysql/replication"
 	"github.com/golang/mock/gomock"
 	"github.com/stretchr/testify/suite"
 
@@ -29,7 +30,7 @@ func newStubEventHandler() (*stubEventHandler, <-chan mysql.Position) {
 	return &stubEventHandler{posCh: posCh}, posCh
 }
 
-func (h *stubEventHandler) OnPosSynced(p mysql.Position, _ mysql.GTIDSet, _ bool) error {
+func (h *stubEventHandler) OnPosSynced(_ *replication.EventHeader, p mysql.Position, _ mysql.GTIDSet, _ bool) error {
 	h.posCh <- p
 	return nil
 }
@@ -138,7 +139,7 @@ func (s *mySQLSourceSuite) TestRunUpdatesLastPositionFromPositionChan() {
 	// value, which guarantees lastPosition is updated before we trigger shutdown.
 	posDelivered := make(chan struct{})
 	go func() {
-		_ = s.handler.OnPosSynced(newPos, nil, false)
+		_ = s.handler.OnPosSynced(nil, newPos, nil, false)
 		close(posDelivered)
 	}()
 	<-posDelivered

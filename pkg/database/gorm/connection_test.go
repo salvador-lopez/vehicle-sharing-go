@@ -142,6 +142,7 @@ func TestNewConnectionFromConfig(t *testing.T) {
 		expectedError        error
 		setup                func(*testing.T, *gormdb.Config)
 		verify               func(*testing.T, *sql.DB)
+		fakeTime             bool
 	}{
 		{
 			name: "sets maximum open connections",
@@ -174,7 +175,8 @@ func TestNewConnectionFromConfig(t *testing.T) {
 			},
 		},
 		{
-			name: "sets maximum connection lifetime",
+			name:     "sets maximum connection lifetime",
+			fakeTime: true,
 			config: databasegorm.Config{
 				MaxIdleConns:              1,
 				ConnMaxLifetime:           connectionLifetime,
@@ -244,7 +246,7 @@ func TestNewConnectionFromConfig(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
+			test := func(t *testing.T) {
 				var output bytes.Buffer
 				gormConfig := &gormdb.Config{
 					DryRun:               true,
@@ -284,7 +286,14 @@ func TestNewConnectionFromConfig(t *testing.T) {
 				} else {
 					require.Empty(t, output.String())
 				}
-			})
+			}
+			if tt.fakeTime {
+				// gorm leaks goroutines (e.g. the prepared statement LRU cleaner) that synctest rejects,
+				// so only cases that need fake time run inside a bubble.
+				synctest.Test(t, test)
+				return
+			}
+			test(t)
 		})
 	}
 }

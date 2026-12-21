@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-mysql-org/go-mysql/canal"
 	"github.com/go-mysql-org/go-mysql/mysql"
+	"github.com/go-mysql-org/go-mysql/replication"
 )
 
 // inMemoryStateHandler is a minimal, concurrency-safe StateHandler used to
@@ -60,7 +61,7 @@ func (h *capturingEventHandler) OnRow(e *canal.RowsEvent) error {
 	return nil
 }
 
-func (h *capturingEventHandler) OnPosSynced(pos mysql.Position, _ mysql.GTIDSet, _ bool) error {
+func (h *capturingEventHandler) OnPosSynced(_ *replication.EventHeader, pos mysql.Position, _ mysql.GTIDSet, _ bool) error {
 	h.posCh <- pos
 	return nil
 }

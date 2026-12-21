@@ -6,6 +6,7 @@ import (
 
 	"github.com/go-mysql-org/go-mysql/canal"
 	"github.com/go-mysql-org/go-mysql/mysql"
+	"github.com/go-mysql-org/go-mysql/replication"
 	"github.com/sirupsen/logrus"
 )
 
@@ -112,7 +113,7 @@ func (h *EventHandler) OnRow(e *canal.RowsEvent) error {
 
 // OnPosSynced forwards the current binlog position to the runner so it can be
 // checkpointed to the state store on the next tick.
-func (h *EventHandler) OnPosSynced(p mysql.Position, _ mysql.GTIDSet, _ bool) error {
+func (h *EventHandler) OnPosSynced(_ *replication.EventHeader, p mysql.Position, _ mysql.GTIDSet, _ bool) error {
 	h.positionChan <- p
 	return nil
 }

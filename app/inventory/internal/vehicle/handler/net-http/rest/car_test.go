@@ -287,7 +287,7 @@ func (s *carUnitSuite) TestCreate() {
 
 		s.Require().Equal(http.StatusBadRequest, rr.Code)
 		s.Require().Equal(
-			"{\"error\":\"bad request: json: cannot unmarshal number into Go struct field CreateCar.id of type uuid.UUID\"}\n",
+			"{\"error\":\"bad request: json: cannot unmarshal number into Go struct field CreateCar.id of type uuid.UUID: JSON value must be string type\"}\n",
 			rr.Body.String(),
 		)
 	})

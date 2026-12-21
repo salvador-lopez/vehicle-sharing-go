@@ -67,7 +67,6 @@ var _ = Service("car", func() {
 		HTTP(func() {
 			POST("/")
 			Response(StatusCreated)
-			Response(StatusBadRequest)
 			Response("conflict", StatusConflict)
 		})
 
@@ -84,7 +83,6 @@ var _ = Service("car", func() {
 		HTTP(func() {
 			GET("/{id}")
 			Response(StatusOK)
-			Response(StatusBadRequest)
 			Response("notFound", StatusNotFound)
 		})
 
