@@ -2,6 +2,7 @@ package nethttp
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"log"
 	"net/http"
@@ -16,6 +17,7 @@ func HandleHTTPServer(
 	ctx context.Context,
 	shutdownHook func(server *http.Server, name string),
 	addr *url.URL,
+	tlsConfig *tls.Config,
 	carQueryService *gorm.CarProjectionRepository,
 	createCarCommandHandler *command.CreateCarHandler,
 	wg *sync.WaitGroup,
@@ -28,15 +30,22 @@ func HandleHTTPServer(
 	registerHandlers(ctx, mux, carHandler, logger)
 
 	server := &http.Server{
-		Addr:    addr.Host,
-		Handler: mux,
+		Addr:      addr.Host,
+		Handler:   mux,
+		TLSConfig: tlsConfig,
+	}
+
+	listen := server.ListenAndServe
+	if tlsConfig != nil {
+		// Empty file names: the certificate is already in server.TLSConfig.
+		listen = func() error { return server.ListenAndServeTLS("", "") }
 	}
 
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		logger.Printf("http-net listening on %s", addr.Host)
-		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		logger.Printf("http-net listening on %s", addr)
+		if err := listen(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errc <- err
 		}
 	}()

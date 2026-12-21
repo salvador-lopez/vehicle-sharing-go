@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"flag"
 	"fmt"
 	"log"
@@ -21,11 +22,13 @@ import (
 
 	"github.com/google/uuid"
 
-	gormdb "gorm.io/gorm"
 	"vehicle-sharing-go/app/inventory/internal/vehicle/command"
 	"vehicle-sharing-go/app/inventory/internal/vehicle/database/gorm"
 	gormpkg "vehicle-sharing-go/pkg/database/gorm"
 	commandpkg "vehicle-sharing-go/pkg/domain/event"
+	"vehicle-sharing-go/pkg/security/tlsconfig"
+
+	gormdb "gorm.io/gorm"
 )
 
 func main() {
@@ -44,13 +47,25 @@ func main() {
 		dbPort  = flag.Int("db-port", 3308, "database port")
 		dbDebug = flag.Bool("db-debug", false, "database debug mode")
 
-		secureF = flag.Bool("secure", false, "Use secure scheme (https or grpcs)")
-		dbgF    = flag.Bool("debug", false, "Log request and response bodies")
+		secureF  = flag.Bool("secure", false, "Use secure scheme (https or grpcs)")
+		tlsCertF = flag.String("tls-cert", "certs/server.crt", "PEM server certificate chain (leaf first) used with -secure")
+		tlsKeyF  = flag.String("tls-key", "certs/server.key", "PEM server private key used with -secure")
+		dbgF     = flag.Bool("debug", false, "Log request and response bodies")
 	)
 	flag.Parse()
 
 	// Setup logger.
 	logger := log.New(os.Stderr, fmt.Sprintf("[inventory-vehicles-rest-api-%s] ", *serverLibrary), log.Ltime)
+
+	// With -secure, missing or invalid certificate files stop the service: never fall back to plain HTTP.
+	var tlsConfig *tls.Config
+	if *secureF {
+		var err error
+		tlsConfig, err = tlsconfig.NewServer(*tlsCertF, *tlsKeyF)
+		if err != nil {
+			logger.Fatalf("failed to load TLS config: %v", err)
+		}
+	}
 
 	dsnConfig := gormpkg.DSNConfig{
 		UserName:     *dbUser,
@@ -135,7 +150,7 @@ func main() {
 
 			switch *serverLibrary {
 			case "net-http":
-				nethttp.HandleHTTPServer(ctx, shutdownHook, u, carQueryService, createCarHandler, &wg, errc, logger)
+				nethttp.HandleHTTPServer(ctx, shutdownHook, u, tlsConfig, carQueryService, createCarHandler, &wg, errc, logger)
 			case "goa":
 				goa.HandleHTTPServer(ctx, u, carQueryService, createCarHandler, &wg, errc, logger, *dbgF)
 			case "gin":

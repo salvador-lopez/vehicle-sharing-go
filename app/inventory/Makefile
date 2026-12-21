@@ -57,5 +57,8 @@ run-rest-api-goa:
 run-rest-api-net-http:
 	go run ./cmd/vehicle/rest-api --server-library=net-http
 
+run-rest-api-net-http-secure: dev-certs
+	go run ./cmd/vehicle/rest-api --server-library=net-http --secure
+
 run-rest-api-gin:
 	go run ./cmd/vehicle/rest-api --server-library=gin
