@@ -69,6 +69,11 @@ func TestNewServerRejected(t *testing.T) {
 		config.ServerName = "fleet-api.vehicle-sharing.local"
 		return config
 	}
+	tls12Only := func(_ *testing.T, root *pki.CA) *tls.Config {
+		config := clientConfig(root)
+		config.MaxVersion = tls.VersionTLS12
+		return config
+	}
 
 	requireUnknownAuthorityErr := func(t *testing.T, err error) {
 		var unknownAuthority x509.UnknownAuthorityError
@@ -87,6 +92,9 @@ func TestNewServerRejected(t *testing.T) {
 		require.Equal(t, "fleet-api.vehicle-sharing.local", hostname.Host)
 		require.Equal(t, "inventory-api", hostname.Certificate.Subject.CommonName)
 	}
+	requireProtocolVersionErr := func(t *testing.T, err error) {
+		require.ErrorContains(t, err, "remote error: tls: protocol version not supported")
+	}
 
 	tests := []struct {
 		name             string
@@ -98,6 +106,7 @@ func TestNewServerRejected(t *testing.T) {
 		{name: "server chain misses the intermediate", writeServerFiles: serverMissingIntermediate, clientConfig: trustingRoot, requireErr: requireUnknownAuthorityErr},
 		{name: "server certificate expired", writeServerFiles: serverIssuedByRoot, clientConfig: twoHoursExpired, requireErr: requireExpiredErr},
 		{name: "hostname does not match", writeServerFiles: serverIssuedByRoot, clientConfig: forOtherHostname, requireErr: requireHostnameErr},
+		{name: "client only supports TLS 1.2", writeServerFiles: serverIssuedByRoot, clientConfig: tls12Only, requireErr: requireProtocolVersionErr},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
