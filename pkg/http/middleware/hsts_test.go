@@ -15,15 +15,27 @@ import (
 )
 
 func TestHSTS(t *testing.T) {
-	next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusTeapot)
-	})
-	req := httptest.NewRequest(http.MethodGet, "https://inventory-api.vehicle-sharing.local/", nil)
-	req.TLS = &tls.ConnectionState{}
-	rec := httptest.NewRecorder()
+	tests := []struct {
+		name   string
+		tls    *tls.ConnectionState
+		header []string
+	}{
+		{name: "sent over TLS", tls: &tls.ConnectionState{}, header: []string{"max-age=7200"}},
+		{name: "not sent over plain HTTP", tls: nil, header: nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusTeapot)
+			})
+			req := httptest.NewRequest(http.MethodGet, "/", nil)
+			req.TLS = tt.tls
+			rec := httptest.NewRecorder()
 
-	middleware.HSTS(next, 2*time.Hour).ServeHTTP(rec, req)
+			middleware.HSTS(next, 2*time.Hour).ServeHTTP(rec, req)
 
-	require.Equal(t, http.StatusTeapot, rec.Code)
-	require.Equal(t, "max-age=7200", rec.Header().Get("Strict-Transport-Security"))
+			require.Equal(t, http.StatusTeapot, rec.Code)
+			require.Equal(t, tt.header, rec.Header().Values("Strict-Transport-Security"))
+		})
+	}
 }
