@@ -35,7 +35,8 @@ type dependencies struct {
 }
 
 // serve builds the dependencies and the handler of the given library, then serves it
-// until SIGINT/SIGTERM (graceful shutdown) or a server error.
+// until SIGINT/SIGTERM (graceful shutdown) or a server error. With --secure, SIGHUP
+// reloads the TLS certificate and key files.
 func serve(library string, newHandler func(ctx context.Context, d dependencies) http.Handler) error {
 	logger := log.New(os.Stderr, fmt.Sprintf("[inventory-vehicles-rest-api-%s] ", library), log.Ltime)
 
@@ -44,9 +45,11 @@ func serve(library string, newHandler func(ctx context.Context, d dependencies) 
 	}
 
 	// With --secure, missing or invalid certificate files stop the service: never fall back to plain HTTP.
+	var tlsServer *tlsconfig.Server
 	var tlsConfig *tls.Config
 	if secure {
-		tlsServer, err := tlsconfig.NewServer(tlsCert, tlsKey)
+		var err error
+		tlsServer, err = tlsconfig.NewServer(tlsCert, tlsKey)
 		if err != nil {
 			return fmt.Errorf("loading TLS config: %w", err)
 		}
@@ -74,6 +77,19 @@ func serve(library string, newHandler func(ctx context.Context, d dependencies) 
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+
+	if tlsServer != nil {
+		reload := make(chan os.Signal, 1)
+		signal.Notify(reload, syscall.SIGHUP)
+		defer signal.Stop(reload)
+		go tlsServer.ReloadOn(ctx, reload, func(err error) {
+			if err != nil {
+				logger.Printf("keeping the current TLS certificate: %v", err)
+				return
+			}
+			logger.Println("reloaded TLS certificate")
+		})
+	}
 
 	listener, err := net.Listen("tcp", u.Host)
 	if err != nil {
