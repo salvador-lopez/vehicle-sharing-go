@@ -23,6 +23,7 @@ All development **must** follow a strict Red → Green → Refactor cycle. Never
   - This applies even when the error cannot happen today, for example a call with constant input or a `crypto/rand` failure. An ignored error is a hidden assumption about another package, and it turns into a silent bug or a nil-pointer panic if that package changes.
   - Reachable error paths still go through Red → Green like any other behaviour.
 - Coverage must be 100% except for these unreachable `return err` branches. List them explicitly whenever coverage is reported.
+- **Config pass-through is the other exception.** Copying a config field into a dependency's config without any branch is allowed without a dedicated test when its effect can't be observed without adding test-only API. An example is `bootstrap.Config.LogQueries` mapped to `gormpkg.Config.LogQueries`. The behaviour it enables must be tested where the branch lives, and the pass-through is verified manually.
 - Work in progress is expected to be incomplete. The remaining behaviour appears as its test cases are added.
 
 ---

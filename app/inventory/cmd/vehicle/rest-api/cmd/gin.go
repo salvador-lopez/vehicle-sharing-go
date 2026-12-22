@@ -14,7 +14,7 @@ var ginCmd = &cobra.Command{
 	Short: "Serve the API with the gin framework",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return serve("gin", func(_ context.Context, d dependencies) http.Handler {
-			return gin.NewHandler(d.url, d.carQueryService, d.createCarHandler, debug)
+			return gin.NewHandler(d.url, d.CarQueryService, d.CreateCarHandler, debug)
 		})
 	},
 }

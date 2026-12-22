@@ -14,7 +14,7 @@ var goaCmd = &cobra.Command{
 	Short: "Serve the API generated from the goa design",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return serve("goa", func(_ context.Context, d dependencies) http.Handler {
-			return goa.NewHandler(d.carQueryService, d.createCarHandler, d.logger, debug)
+			return goa.NewHandler(d.CarQueryService, d.CreateCarHandler, d.logger, debug)
 		})
 	},
 }

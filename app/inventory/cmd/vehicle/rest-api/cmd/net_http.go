@@ -14,7 +14,7 @@ var netHTTPCmd = &cobra.Command{
 	Short: "Serve the API with the standard library net/http server",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return serve("net-http", func(ctx context.Context, d dependencies) http.Handler {
-			return nethttp.NewHandler(ctx, d.carQueryService, d.createCarHandler, d.logger)
+			return nethttp.NewHandler(ctx, d.CarQueryService, d.CreateCarHandler, d.logger)
 		})
 	},
 }

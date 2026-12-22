@@ -13,15 +13,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/google/uuid"
-	gormdb "gorm.io/gorm"
-
-	"vehicle-sharing-go/app/inventory/internal/vehicle/command"
-	"vehicle-sharing-go/app/inventory/internal/vehicle/database/gorm"
-	"vehicle-sharing-go/app/inventory/internal/vehicle/database/gorm/model"
+	"vehicle-sharing-go/app/inventory/cmd/vehicle/rest-api/bootstrap"
 	gormpkg "vehicle-sharing-go/pkg/database/gorm"
-	modelpkg "vehicle-sharing-go/pkg/database/gorm/model"
-	commandpkg "vehicle-sharing-go/pkg/domain/event"
 	"vehicle-sharing-go/pkg/httpserver"
 	"vehicle-sharing-go/pkg/security/tlsconfig"
 )
@@ -35,10 +28,9 @@ const (
 
 // dependencies holds everything a server library needs to build the API handler.
 type dependencies struct {
-	url              *url.URL
-	carQueryService  *gorm.CarProjectionRepository
-	createCarHandler *command.CreateCarHandler
-	logger           *log.Logger
+	*bootstrap.Dependencies
+	url    *url.URL
+	logger *log.Logger
 }
 
 // serve builds the dependencies and the handler of the given library, then serves it
@@ -65,31 +57,19 @@ func serve(library string, newHandler func(ctx context.Context, d dependencies) 
 		return err
 	}
 
-	dsnConfig := gormpkg.DSNConfig{
-		UserName:     dbUser,
-		Password:     dbPassword,
-		DatabaseName: dbName,
-		Host:         dbHost,
-		Port:         dbPort,
-	}
-	dbConn, err := gormpkg.NewConnectionFromConfig(&gormpkg.Config{LogQueries: dbDebug}, dsnConfig, &gormdb.Config{})
+	deps, err := bootstrap.New(bootstrap.Config{
+		DSN: gormpkg.DSNConfig{
+			UserName:     dbUser,
+			Password:     dbPassword,
+			DatabaseName: dbName,
+			Host:         dbHost,
+			Port:         dbPort,
+		},
+		LogQueries: dbDebug,
+	})
 	if err != nil {
-		return fmt.Errorf("creating db connection: %w", err)
+		return fmt.Errorf("bootstrapping dependencies: %w", err)
 	}
-
-	carRepo := gorm.NewCarRepository(dbConn)
-	if err := dbConn.Db().AutoMigrate(&model.Car{}); err != nil {
-		return fmt.Errorf("auto-migrating car model: %w", err)
-	}
-
-	outboxRepo := gormpkg.NewOutboxRepository(dbConn)
-	if err := dbConn.Db().AutoMigrate(&modelpkg.OutboxRecord{}); err != nil {
-		return fmt.Errorf("auto-migrating outbox model: %w", err)
-	}
-	aggRootEventPublisher := commandpkg.NewAgRootEventPublisher(outboxRepo)
-
-	carQueryService := gorm.NewCarProjectionRepository(dbConn.Db())
-	createCarHandler := command.NewCreateCarHandler(uuid.New, time.Now, carRepo, dbConn, aggRootEventPublisher)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -100,12 +80,7 @@ func serve(library string, newHandler func(ctx context.Context, d dependencies) 
 	}
 
 	server := &http.Server{
-		Handler: newHandler(ctx, dependencies{
-			url:              u,
-			carQueryService:  carQueryService,
-			createCarHandler: createCarHandler,
-			logger:           logger,
-		}),
+		Handler:           newHandler(ctx, dependencies{Dependencies: deps, url: u, logger: logger}),
 		TLSConfig:         tlsConfig,
 		ReadHeaderTimeout: readHeaderTimeout,
 	}

@@ -18,7 +18,8 @@ import (
 
 // Config holds what New needs to build the dependencies.
 type Config struct {
-	DSN gormpkg.DSNConfig
+	DSN        gormpkg.DSNConfig
+	LogQueries bool
 }
 
 // Dependencies holds what the rest-api handlers need.
@@ -29,7 +30,7 @@ type Dependencies struct {
 
 // New connects to the database, migrates the write models and wires the rest-api dependencies.
 func New(cfg Config) (*Dependencies, error) {
-	dbConn, err := gormpkg.NewConnectionFromConfig(&gormpkg.Config{}, cfg.DSN, &gormdb.Config{})
+	dbConn, err := gormpkg.NewConnectionFromConfig(&gormpkg.Config{LogQueries: cfg.LogQueries}, cfg.DSN, &gormdb.Config{})
 	if err != nil {
 		return nil, fmt.Errorf("creating db connection: %w", err)
 	}
