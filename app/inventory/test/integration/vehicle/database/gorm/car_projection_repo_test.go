@@ -107,10 +107,11 @@ func (s *carProjectionRepoIntegrationSuite) TestFind() {
 
 	s.Require().NoError(s.Conn().Db().WithContext(s.Ctx()).Create(&model.CarProjection{Car: carProjectionExpected}).Error)
 
-	var carProjectionModel *model.CarProjection
-	s.Require().NoError(s.Conn().Db().WithContext(s.Ctx()).Find(&carProjectionModel, s.carId).Error)
+	car, err := s.sut.Find(s.Ctx(), s.carId)
 
-	s.requireEqualProjections(carProjectionExpected, carProjectionModel.Car)
+	s.Require().NoError(err)
+	s.Require().NotNil(car)
+	s.requireEqualProjections(carProjectionExpected, car)
 }
 
 func (s *carProjectionRepoIntegrationSuite) TearDownTest() {
