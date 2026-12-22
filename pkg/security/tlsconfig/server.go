@@ -49,9 +49,10 @@ func (s *Server) getCertificate(*tls.ClientHelloInfo) (*tls.Certificate, error) 
 	return s.cert.Load(), nil
 }
 
-// ReloadOn reloads the certificate when a signal is received (e.g. SIGHUP sent by a
-// renewer) and reports the result to onReload.
+// ReloadOn reloads the certificate on every received signal (e.g. SIGHUP sent by a
+// renewer) and reports each result to onReload.
 func (s *Server) ReloadOn(ctx context.Context, signals <-chan os.Signal, onReload func(error)) {
-	<-signals
-	onReload(s.Reload())
+	for range signals {
+		onReload(s.Reload())
+	}
 }

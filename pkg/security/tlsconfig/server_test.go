@@ -47,14 +47,17 @@ func TestServerReloadOn(t *testing.T) {
 	_, certFile, keyFile := writeServerFiles(t)
 	srv, err := tlsconfig.NewServer(certFile, keyFile)
 	require.NoError(t, err)
-	renewed := renewServerFiles(t, certFile, keyFile)
 	signals := make(chan os.Signal, 1)
 	reloaded := make(chan error, 1)
 	go srv.ReloadOn(t.Context(), signals, func(err error) { reloaded <- err })
+	renewServerFiles(t, certFile, keyFile)
+	signals <- syscall.SIGHUP
+	require.NoError(t, receive(t, reloaded, "first reload not reported"))
 
+	renewed := renewServerFiles(t, certFile, keyFile)
 	signals <- syscall.SIGHUP
 
-	require.NoError(t, receive(t, reloaded, "reload not reported"))
+	require.NoError(t, receive(t, reloaded, "second reload not reported"))
 	requireServes(t, srv, renewed)
 }
 
