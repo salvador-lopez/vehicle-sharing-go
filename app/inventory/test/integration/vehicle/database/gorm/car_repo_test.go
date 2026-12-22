@@ -3,6 +3,7 @@
 package gorm
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -85,4 +86,22 @@ func (s *carRepoIntegrationSuite) TestCreateSameCarTwiceReturnErrCarAlreadyExist
 	err := s.sut.Create(s.Ctx(), car)
 	s.Require().ErrorIs(err, pkgdomain.ErrConflict)
 	s.Require().EqualError(err, "domain conflict: car already exist")
+}
+
+func (s *carRepoIntegrationSuite) TestCreateReturnsDbError() {
+	ctx, cancel := context.WithCancel(s.Ctx())
+	cancel()
+	carModel := &datamodel.Car{
+		VinNumber: "4Y1SL65848Z411439",
+		Color:     "Spectral Blue",
+		AggregateRoot: &datamodelpkg.AggregateRoot{
+			ID:        s.carId,
+			CreatedAt: time.Now(),
+			UpdatedAt: time.Now(),
+		},
+	}
+
+	err := s.sut.Create(ctx, domain.FromDataModel(carModel))
+
+	s.Require().ErrorIs(err, context.Canceled)
 }
