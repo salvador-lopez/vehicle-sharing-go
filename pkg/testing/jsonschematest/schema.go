@@ -3,37 +3,50 @@ package jsonschematest
 
 import (
 	"bytes"
+	"fmt"
 	"io/fs"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/stretchr/testify/require"
 )
 
-// TestingT is the subset of testing.TB used by RequireMatchesSchema.
-type TestingT interface {
-	Helper()
-	Errorf(format string, args ...any)
-	FailNow()
-}
-
-// RequireMatchesSchema fails the test when body does not validate against the schema
-// stored as name in fsys. Formats such as date-time and uuid are asserted.
-func RequireMatchesSchema(t TestingT, fsys fs.FS, name string, body []byte) {
-	t.Helper()
-
+// Validate returns an error when body does not validate against the schema stored as
+// name in fsys. Formats such as date-time and uuid are asserted.
+func Validate(fsys fs.FS, name string, body []byte) error {
 	raw, err := fs.ReadFile(fsys, name)
-	require.NoError(t, err)
+	if err != nil {
+		return fmt.Errorf("read schema %s: %w", name, err)
+	}
 	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
-	require.NoError(t, err)
+	if err != nil {
+		return fmt.Errorf("parse schema %s: %w", name, err)
+	}
 
 	c := jsonschema.NewCompiler()
 	// Draft 2020-12 only annotates formats by default; contracts must enforce them.
 	c.AssertFormat()
-	require.NoError(t, c.AddResource(name, doc))
+	if err := c.AddResource(name, doc); err != nil {
+		return fmt.Errorf("add schema %s: %w", name, err)
+	}
 	sch, err := c.Compile(name)
-	require.NoError(t, err)
+	if err != nil {
+		return fmt.Errorf("compile schema %s: %w", name, err)
+	}
 
 	inst, err := jsonschema.UnmarshalJSON(bytes.NewReader(body))
-	require.NoError(t, err)
-	require.NoError(t, sch.Validate(inst))
+	if err != nil {
+		return fmt.Errorf("parse body: %w", err)
+	}
+	if err := sch.Validate(inst); err != nil {
+		return fmt.Errorf("validate body against %s: %w", name, err)
+	}
+	return nil
+}
+
+// RequireMatchesSchema fails the test when Validate returns an error.
+func RequireMatchesSchema(t require.TestingT, fsys fs.FS, name string, body []byte) {
+	if h, ok := t.(interface{ Helper() }); ok {
+		h.Helper()
+	}
+	require.NoError(t, Validate(fsys, name, body))
 }

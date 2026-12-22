@@ -3,8 +3,6 @@
 package jsonschematest_test
 
 import (
-	"runtime"
-	"sync"
 	"testing"
 	"testing/fstest"
 
@@ -23,49 +21,82 @@ const carSchema = `{
 	}
 }`
 
-// spyT records failures. FailNow stops the calling goroutine, like testing.T does.
-type spyT struct {
-	failed bool
-}
+func TestValidate(t *testing.T) {
+	fsys := fstest.MapFS{
+		"car.schema.json":      {Data: []byte(carSchema)},
+		"not-json.schema.json": {Data: []byte(`{`)},
+		"invalid.schema.json":  {Data: []byte(`{"type": 1}`)},
+		"bad%zz.schema.json":   {Data: []byte(carSchema)},
+	}
 
-func (s *spyT) Helper() {}
+	tests := []struct {
+		name    string
+		schema  string
+		body    string
+		wantErr []string
+	}{
+		{name: "valid body", schema: "car.schema.json", body: `{"model": "Jazz"}`},
+		{
+			name:    "additional property",
+			schema:  "car.schema.json",
+			body:    `{"datamodel": "Jazz"}`,
+			wantErr: []string{"validate body against car.schema.json", "additional properties 'datamodel' not allowed"},
+		},
+		{
+			name:    "invalid date-time format",
+			schema:  "car.schema.json",
+			body:    `{"createdAt": "2026-01-02 03:04:05 +0000 UTC"}`,
+			wantErr: []string{"validate body against car.schema.json", "is not valid date-time"},
+		},
+		{
+			name:    "missing schema",
+			schema:  "missing.schema.json",
+			body:    `{}`,
+			wantErr: []string{"read schema missing.schema.json", "file does not exist"},
+		},
+		{
+			name:    "schema that is not JSON",
+			schema:  "not-json.schema.json",
+			body:    `{}`,
+			wantErr: []string{"parse schema not-json.schema.json", "unexpected EOF"},
+		},
+		{
+			name:    "schema name that is not a valid URL",
+			schema:  "bad%zz.schema.json",
+			body:    `{}`,
+			wantErr: []string{"add schema bad%zz.schema.json", "invalid URL escape"},
+		},
+		{
+			name:    "schema that does not compile",
+			schema:  "invalid.schema.json",
+			body:    `{}`,
+			wantErr: []string{"compile schema invalid.schema.json", "is not valid against metaschema"},
+		},
+		{
+			name:    "body that is not JSON",
+			schema:  "car.schema.json",
+			body:    `{`,
+			wantErr: []string{"parse body", "unexpected EOF"},
+		},
+	}
 
-func (s *spyT) Errorf(string, ...any) { s.failed = true }
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := jsonschematest.Validate(fsys, tt.schema, []byte(tt.body))
 
-func (s *spyT) FailNow() {
-	s.failed = true
-	runtime.Goexit()
-}
-
-func runRequireMatchesSchema(fsys fstest.MapFS, name string, body string) *spyT {
-	spy := &spyT{}
-	var wg sync.WaitGroup
-	wg.Go(func() {
-		jsonschematest.RequireMatchesSchema(spy, fsys, name, []byte(body))
-	})
-	wg.Wait()
-
-	return spy
+			if tt.wantErr == nil {
+				require.NoError(t, err)
+				return
+			}
+			for _, want := range tt.wantErr {
+				require.ErrorContains(t, err, want)
+			}
+		})
+	}
 }
 
 func TestRequireMatchesSchema(t *testing.T) {
 	fsys := fstest.MapFS{"car.schema.json": {Data: []byte(carSchema)}}
 
-	tests := []struct {
-		name       string
-		body       string
-		wantFailed bool
-	}{
-		{name: "valid body passes", body: `{"model": "Jazz"}`},
-		{name: "additional property fails", body: `{"datamodel": "Jazz"}`, wantFailed: true},
-		{name: "invalid date-time format fails", body: `{"createdAt": "2026-01-02 03:04:05 +0000 UTC"}`, wantFailed: true},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			spy := runRequireMatchesSchema(fsys, "car.schema.json", tt.body)
-
-			require.Equal(t, tt.wantFailed, spy.failed)
-		})
-	}
+	jsonschematest.RequireMatchesSchema(t, fsys, "car.schema.json", []byte(`{"model": "Jazz"}`))
 }
