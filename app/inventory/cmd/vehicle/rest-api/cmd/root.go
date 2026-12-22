@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"os"
+	"time"
 
 	"github.com/spf13/cobra"
 )
@@ -21,6 +22,8 @@ var (
 	secure  bool
 	tlsCert string
 	tlsKey  string
+
+	hstsMaxAge time.Duration
 
 	debug bool
 )
@@ -53,6 +56,7 @@ func init() {
 	flags.BoolVar(&secure, "secure", false, "serve HTTPS")
 	flags.StringVar(&tlsCert, "tls-cert", "certs/server.crt", "PEM server certificate chain (leaf first) used with --secure")
 	flags.StringVar(&tlsKey, "tls-key", "certs/server.key", "PEM server private key used with --secure")
+	flags.DurationVar(&hstsMaxAge, "hsts-max-age", 5*time.Minute, "HSTS max-age sent over HTTPS; it applies to every port of the host, so keep it short on localhost (production: e.g. 8760h)")
 }
 
 func addDebugFlag(cmd *cobra.Command) {

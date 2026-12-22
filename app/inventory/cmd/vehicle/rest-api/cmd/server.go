@@ -15,6 +15,7 @@ import (
 
 	"vehicle-sharing-go/app/inventory/cmd/vehicle/rest-api/bootstrap"
 	gormpkg "vehicle-sharing-go/pkg/database/gorm"
+	"vehicle-sharing-go/pkg/http/middleware"
 	"vehicle-sharing-go/pkg/http/server"
 	"vehicle-sharing-go/pkg/security/tlsconfig"
 )
@@ -80,7 +81,7 @@ func serve(library string, newHandler func(ctx context.Context, d dependencies) 
 	}
 
 	srv := &http.Server{
-		Handler:           newHandler(ctx, dependencies{Dependencies: deps, url: u, logger: logger}),
+		Handler:           middleware.HSTS(newHandler(ctx, dependencies{Dependencies: deps, url: u, logger: logger}), hstsMaxAge),
 		TLSConfig:         tlsConfig,
 		ReadHeaderTimeout: readHeaderTimeout,
 	}
