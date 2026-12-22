@@ -28,5 +28,7 @@ Directory trees stay as plain text blocks.
   and <https://mermaid.live> can be used as a live editor.
 - Diagrams live next to the text they explain and change in the same diff.
 - Limited layout control: very large diagrams should be split into several smaller ones.
-- Diagrams can be validated locally with the Mermaid CLI:
-  `docker run --rm -v "$PWD":/data minlag/mermaid-cli -i /data/diagram.mmd -o /data/diagram.svg`.
+- Diagrams are validated with `make docs-check`, which renders every Mermaid block with
+  the Mermaid CLI (`mmdc`, Docker image) and checks relative links and anchors with
+  [lychee](https://github.com/lycheeverse/lychee). Existing tools are used instead of a
+  custom checker.

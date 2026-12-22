@@ -30,5 +30,7 @@ Why it is built this way: [ADR index](adr/README.md).
 
 ## Contributing
 
-Development rules (TDD, testing per package, CLI conventions) are in
-[`AGENTS.md`](../AGENTS.md).
+Development rules (TDD, testing per package, CLI conventions, documentation) are in
+[`AGENTS.md`](../AGENTS.md). After editing the docs, run `make docs-check` from the
+project root (Docker): it renders every Mermaid diagram and checks relative links and
+anchors.

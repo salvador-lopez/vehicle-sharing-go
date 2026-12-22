@@ -136,3 +136,4 @@ app/{context}/cmd/{name}/
 - Keep the docs in sync in the same change: architecture pages when components or flows change, how-tos when commands, flags or Makefile targets change, and the status table, progress checklist and `phase-N-*.md` notes in `docs/security` when a security learning phase advances.
 - Diagrams are Mermaid code blocks inside the Markdown (see `docs/adr/0013-mermaid-for-diagrams.md`); never ASCII art. Directory trees stay as plain text.
 - `AGENTS.md` stays the source of truth for development rules; the docs link to it instead of duplicating it.
+- After changing any Markdown file, run `make docs-check` from the project root (needs Docker). It must pass: every Mermaid diagram renders and every relative link and anchor resolves.
