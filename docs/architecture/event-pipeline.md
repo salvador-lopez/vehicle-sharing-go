@@ -3,13 +3,23 @@
 Domain events leave the inventory context through a **transactional outbox** relayed
 from the **MySQL binlog** to **Kafka**.
 
-```
-rest-api                     MySQL                    message-relay               Kafka                 domain-event-consumer
-────────                     ─────                    ─────────────               ─────                 ─────────────────────
-CreateCarHandler ──tx──▶ cars + outbox ──binlog──▶ insert on outbox? ──produce──▶ inventory-vehicles-car ──▶ CarProjector ──▶ car projections
-                                                     │       ▲                     key = aggregate id
-                                                     ▼       │
-                                                 Redis: last binlog position
+```mermaid
+sequenceDiagram
+    autonumber
+    participant API as rest-api<br/>CreateCarHandler
+    participant DB as MySQL
+    participant Relay as message-relay
+    participant Redis
+    participant Kafka as Kafka<br/>inventory-vehicles-car
+    participant Consumer as domain-event-consumer<br/>CarProjector
+
+    API->>DB: BEGIN, INSERT car, INSERT outbox row, COMMIT
+    DB-->>Relay: binlog row event (INSERT on outbox)
+    Relay->>Kafka: produce (key = aggregate id, topic by aggregate type)
+    Relay->>Redis: store last binlog position
+    Kafka-->>Consumer: CarCreated
+    Consumer->>DB: INSERT car projection
+    Note over Relay,Redis: on restart, the relay resumes from the stored position
 ```
 
 ## 1. Writing events (rest-api)

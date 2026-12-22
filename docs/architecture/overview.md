@@ -50,14 +50,25 @@ Shared base types live in `pkg/domain` (aggregate root, entity, events, publishe
 
 ## Runtime components
 
-```
- Client ──HTTP(S)──▶ rest-api ──▶ MySQL (cars + outbox)
-                                     │ binlog
-                                     ▼
-                     Redis ◀── message-relay ──▶ Kafka (inventory-vehicles-car)
-                  (position)                          │
-                                                      ▼
-                                         domain-event-consumer ──▶ MySQL (car projections)
+```mermaid
+flowchart LR
+    client([Client])
+    api[rest-api]
+    db[("MySQL<br/>cars + outbox")]
+    relay[message-relay]
+    redis[("Redis<br/>binlog position")]
+    kafka{{"Kafka<br/>inventory-vehicles-car"}}
+    consumer[domain-event-consumer]
+    proj[("MySQL<br/>car projections")]
+
+    client -- "HTTP(S)" --> api
+    api -- "write car + event<br/>(one transaction)" --> db
+    api -. "read projection" .-> proj
+    db -- binlog --> relay
+    relay <-- "last position" --> redis
+    relay -- produce --> kafka
+    kafka -- consume --> consumer
+    consumer -- project --> proj
 ```
 
 | Binary | Command | What it does | Details |

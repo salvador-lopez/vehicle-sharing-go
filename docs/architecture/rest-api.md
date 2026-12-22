@@ -36,13 +36,21 @@ cmd/vehicle/rest-api/
 Each subcommand only builds its library's `http.Handler`. Everything else is shared in
 `cmd/server.go`:
 
-1. Load the TLS config when `--secure` (fails fast if the files are missing or invalid).
-2. `bootstrap.New` connects to MySQL, migrates the write models and wires the use cases.
-3. `SIGINT`/`SIGTERM` cancel the context; with `--secure`, `SIGHUP` reloads the
-   certificate (`tlsconfig.Server.ReloadOn`).
-4. The handler is wrapped with `middleware.HSTS` (sent only over TLS).
-5. `pkg/http/server.Run` serves until the context is done and shuts down gracefully
-   (5s timeout).
+```mermaid
+flowchart TD
+    start(["serve(library, newHandler)"]) --> secure{"--secure?"}
+    secure -- yes --> tls["tlsconfig.NewServer<br/>TLS 1.3, cert from files"]
+    tls -- "invalid or missing files" --> fail(["exit with error<br/>never plain HTTP"])
+    tls --> boot
+    secure -- no --> boot["bootstrap.New<br/>MySQL, migrations, use cases"]
+    boot --> signals["SIGINT / SIGTERM cancel ctx<br/>SIGHUP → ReloadOn (only with --secure)"]
+    signals --> handler["newHandler: net/http · gin · goa<br/>wrapped by middleware.HSTS"]
+    handler --> run["pkg/http/server.Run<br/>serve until ctx is done"]
+    run --> shutdown(["graceful shutdown<br/>5s timeout"])
+```
+
+Requests then go through the HSTS middleware (header sent only over TLS) to the library
+handler, which calls the `command` or query side.
 
 ## Flags
 

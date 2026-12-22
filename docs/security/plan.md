@@ -22,31 +22,32 @@ The decisions taken while building this plan are recorded as ADRs in
 
 ## 0. Current architecture & trust boundaries
 
+```mermaid
+flowchart TB
+    client(["Client<br/>curl, partner"])
+    api["REST API<br/>net/http · gin · goa"]
+    db[("MySQL<br/>cars + outbox")]
+    relay["Message Relay<br/>go-mysql + sarama"]
+    redis[("Redis<br/>binlog position")]
+    kafka{{"Kafka broker<br/>topic inventory-vehicles-car"}}
+    zk["ZooKeeper"]
+    consumer["Domain Event Consumer<br/>librdkafka"]
+    proj[("MySQL<br/>projections")]
+
+    client -- "(1) HTTP / HTTPS" --> api
+    api -- "(2) TCP" --> db
+    db -- "(3) binlog replication" --> relay
+    relay -- "(4)" --> redis
+    relay -- "(5) produce" --> kafka
+    kafka -- "(6) consume" --> consumer
+    zk <-- "(7)" --> kafka
+    consumer -- "(8)" --> proj
+
+    linkStyle 0 stroke:#2e7d32,stroke-width:3px
 ```
-                         (1)                       (2)
- ┌──────────┐  HTTP  ┌──────────────┐  TCP  ┌─────────────────┐
- │  Client  │ ─────▶ │  REST API    │ ────▶ │  MySQL          │
- │ (curl,   │        │ gin/goa/     │       │  cars + outbox  │
- │  partner)│        │ net-http     │       └────────┬────────┘
- └──────────┘        └──────────────┘                │ (3) binlog replication
-                                                     ▼
-                     ┌──────────────┐  (4)   ┌─────────────────┐
-                     │  Redis       │ ◀───── │ Message Relay   │
-                     │ (binlog pos) │        │ (go-mysql +     │
-                     └──────────────┘        │  sarama)        │
-                                             └────────┬────────┘
-                                                      │ (5) produce
-                                                      ▼
- ┌──────────────┐ (7)  ┌────────────────────────────────────────┐
- │  ZooKeeper   │◀────▶│ Kafka broker  topic: inventory-vehicles-car
- └──────────────┘      └───────────────────┬────────────────────┘
-                                           │ (6) consume
-                                           ▼
-                                  ┌─────────────────────┐  (8)  ┌───────┐
-                                  │ Domain Event        │ ────▶ │ MySQL │
-                                  │ Consumer (librdkafka│       │ (proj)│
-                                  └─────────────────────┘       └───────┘
-```
+
+Hop (1) is drawn in green because it can already be served over TLS (`--secure`). Hop
+(E), the event payload, travels end to end through hops (2), (3), (5) and (6).
 
 At the start **every arrow was plaintext and unauthenticated** (`PLAINTEXT` Kafka listeners,
 `mysql_native_password` without TLS, Redis without TLS/ACL, HTTP on `:8088`, passwords in
