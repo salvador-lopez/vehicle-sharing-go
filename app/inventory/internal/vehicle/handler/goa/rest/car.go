@@ -3,6 +3,7 @@ package rest
 import (
 	"context"
 	"errors"
+	"time"
 	pkgdomain "vehicle-sharing-go/pkg/domain"
 
 	"github.com/google/uuid"
@@ -45,8 +46,8 @@ func (v CarHandler) Get(ctx context.Context, payload *car.GetPayload) (res *car.
 
 	res = &car.CarResource{
 		ID:        carProjection.ID.String(),
-		CreatedAt: carProjection.CreatedAt.String(),
-		UpdatedAt: carProjection.UpdatedAt.String(),
+		CreatedAt: carProjection.CreatedAt.Format(time.RFC3339),
+		UpdatedAt: carProjection.UpdatedAt.Format(time.RFC3339),
 		Color:     carProjection.Color,
 		VinData: &car.VinData{
 			Vin:           car.Vin(carProjection.VIN),

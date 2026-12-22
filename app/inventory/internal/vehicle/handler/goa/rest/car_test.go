@@ -4,7 +4,10 @@ package rest_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 	"vehicle-sharing-go/app/inventory/internal/vehicle/handler/goa/rest"
@@ -14,10 +17,12 @@ import (
 	"github.com/golang/mock/gomock"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/suite"
+	goahttp "goa.design/goa/v3/http"
 	goa "goa.design/goa/v3/pkg"
 
 	"vehicle-sharing-go/app/inventory/internal/vehicle/command"
 	"vehicle-sharing-go/app/inventory/internal/vehicle/handler/goa/gen/car"
+	carsvr "vehicle-sharing-go/app/inventory/internal/vehicle/handler/goa/gen/http/car/server"
 	"vehicle-sharing-go/app/inventory/internal/vehicle/projection"
 )
 
@@ -149,8 +154,8 @@ func (s *carUnitSuite) TestGet() {
 				s.Require().NoError(err)
 				expectedCarResource = &car.CarResource{
 					ID:        tt.carID.String(),
-					CreatedAt: carProjection.CreatedAt.String(),
-					UpdatedAt: carProjection.UpdatedAt.String(),
+					CreatedAt: carProjection.CreatedAt.Format(time.RFC3339),
+					UpdatedAt: carProjection.UpdatedAt.Format(time.RFC3339),
 					Color:     carProjection.Color,
 					VinData: &car.VinData{
 						Vin:           car.Vin(carProjection.VIN),
@@ -176,6 +181,32 @@ func (s *carUnitSuite) TestGet() {
 			s.Require().Nil(carResource)
 		})
 	}
+}
+
+func (s *carUnitSuite) TestGetOverHTTPEncodesDatesAsRFC3339() {
+	carID := uuid.MustParse("b1e3580a-acd5-4081-9d2c-74366a580f36")
+	createdAt := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	s.mockCarQueryService.EXPECT().Find(gomock.Any(), carID).Return(&projection.Car{
+		ID:        carID,
+		CreatedAt: createdAt,
+		UpdatedAt: createdAt.Add(time.Second),
+		VINData:   &projection.VINData{VIN: "4Y1SL65848Z411439"},
+		Color:     "Spectral Blue",
+	}, nil)
+	mux := goahttp.NewMuxer()
+	carsvr.Mount(mux, carsvr.New(car.NewEndpoints(s.sut), mux, goahttp.RequestDecoder, goahttp.ResponseEncoder, nil, nil))
+	rr := httptest.NewRecorder()
+
+	mux.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, carsvr.GetCarPath(carID.String()), nil))
+
+	s.Require().Equal(http.StatusOK, rr.Code, rr.Body.String())
+	var body struct {
+		CreatedAt string `json:"createdAt"`
+		UpdatedAt string `json:"updatedAt"`
+	}
+	s.Require().NoError(json.Unmarshal(rr.Body.Bytes(), &body))
+	s.Require().Equal("2026-01-02T03:04:05Z", body.CreatedAt)
+	s.Require().Equal("2026-01-02T03:04:06Z", body.UpdatedAt)
 }
 
 func (s *carUnitSuite) TestCreate() {
