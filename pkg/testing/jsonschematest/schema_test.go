@@ -18,7 +18,8 @@ const carSchema = `{
 	"type": "object",
 	"additionalProperties": false,
 	"properties": {
-		"model": { "type": "string" }
+		"model": { "type": "string" },
+		"createdAt": { "type": "string", "format": "date-time" }
 	}
 }`
 
@@ -57,6 +58,7 @@ func TestRequireMatchesSchema(t *testing.T) {
 	}{
 		{name: "valid body passes", body: `{"model": "Jazz"}`},
 		{name: "additional property fails", body: `{"datamodel": "Jazz"}`, wantFailed: true},
+		{name: "invalid date-time format fails", body: `{"createdAt": "2026-01-02 03:04:05 +0000 UTC"}`, wantFailed: true},
 	}
 
 	for _, tt := range tests {

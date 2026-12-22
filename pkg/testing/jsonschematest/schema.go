@@ -17,7 +17,7 @@ type TestingT interface {
 }
 
 // RequireMatchesSchema fails the test when body does not validate against the schema
-// stored as name in fsys.
+// stored as name in fsys. Formats such as date-time and uuid are asserted.
 func RequireMatchesSchema(t TestingT, fsys fs.FS, name string, body []byte) {
 	t.Helper()
 
@@ -27,6 +27,8 @@ func RequireMatchesSchema(t TestingT, fsys fs.FS, name string, body []byte) {
 	require.NoError(t, err)
 
 	c := jsonschema.NewCompiler()
+	// Draft 2020-12 only annotates formats by default; contracts must enforce them.
+	c.AssertFormat()
 	require.NoError(t, c.AddResource(name, doc))
 	sch, err := c.Compile(name)
 	require.NoError(t, err)
