@@ -122,38 +122,47 @@ func TestNewServerRejected(t *testing.T) {
 }
 
 func TestServerReload(t *testing.T) {
-	root := newRootCA(t, "Root CA")
-	certFile, keyFile := serverIssuedByRoot(t, root)
-	url, server := startServer(t, certFile, keyFile)
+	tests := []struct {
+		name          string
+		replaceKey    bool
+		wantErr       string
+		servesRenewed bool
+	}{
+		{name: "renewed certificate and key", replaceKey: true, servesRenewed: true},
+		{name: "only the certificate renewed keeps the current one", replaceKey: false, wantErr: "loading server key pair: tls: private key does not match public key"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := newRootCA(t, "Root CA")
+			current := newServerCert(t, root)
+			certFile, keyFile := writeServerFiles(t, current)
+			url, server := startServer(t, certFile, keyFile)
 
-	renewed := newServerCert(t, root)
-	renewedCertFile, renewedKeyFile := writeServerFiles(t, renewed)
-	require.NoError(t, os.Rename(renewedCertFile, certFile))
-	require.NoError(t, os.Rename(renewedKeyFile, keyFile))
+			// Renewers write new files aside and rename them over the served ones (atomic).
+			renewed := newServerCert(t, root)
+			renewedCertFile, renewedKeyFile := writeServerFiles(t, renewed)
+			require.NoError(t, os.Rename(renewedCertFile, certFile))
+			if tt.replaceKey {
+				require.NoError(t, os.Rename(renewedKeyFile, keyFile))
+			}
 
-	require.NoError(t, server.Reload())
+			err := server.Reload()
+			if tt.wantErr == "" {
+				require.NoError(t, err)
+			} else {
+				require.EqualError(t, err, tt.wantErr)
+			}
 
-	resp, err := newClient(clientConfig(root)).Get(url)
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = resp.Body.Close() })
-	require.Equal(t, renewed.Certificate.SerialNumber, resp.TLS.PeerCertificates[0].SerialNumber)
-}
-
-func TestServerReloadFails(t *testing.T) {
-	root := newRootCA(t, "Root CA")
-	current := newServerCert(t, root)
-	certFile, keyFile := writeServerFiles(t, current)
-	url, server := startServer(t, certFile, keyFile)
-
-	renewedCertFile, _ := writeServerFiles(t, newServerCert(t, root))
-	require.NoError(t, os.Rename(renewedCertFile, certFile))
-
-	require.ErrorContains(t, server.Reload(), "loading server key pair: tls: private key does not match public key")
-
-	resp, err := newClient(clientConfig(root)).Get(url)
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = resp.Body.Close() })
-	require.Equal(t, current.Certificate.SerialNumber, resp.TLS.PeerCertificates[0].SerialNumber)
+			want := current
+			if tt.servesRenewed {
+				want = renewed
+			}
+			resp, err := newClient(clientConfig(root)).Get(url)
+			require.NoError(t, err)
+			t.Cleanup(func() { _ = resp.Body.Close() })
+			require.Equal(t, want.Certificate.SerialNumber, resp.TLS.PeerCertificates[0].SerialNumber)
+		})
+	}
 }
 
 func serverIssuedByRoot(t *testing.T, root *pki.CA) (certFile, keyFile string) {
