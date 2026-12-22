@@ -3,6 +3,7 @@
 package gorm
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -71,6 +72,16 @@ func (s *carProjectionRepoIntegrationSuite) TestFindReturnsNilWhenCarDoesNotExis
 	car, err := s.sut.Find(s.Ctx(), nonExistentID)
 
 	s.Require().NoError(err)
+	s.Require().Nil(car)
+}
+
+func (s *carProjectionRepoIntegrationSuite) TestFindReturnsDbError() {
+	ctx, cancel := context.WithCancel(s.Ctx())
+	cancel()
+
+	car, err := s.sut.Find(ctx, s.carId)
+
+	s.Require().ErrorIs(err, context.Canceled)
 	s.Require().Nil(car)
 }
 
