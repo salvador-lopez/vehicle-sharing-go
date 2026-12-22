@@ -77,8 +77,16 @@ The project is organized by application contexts under `app/` (one app per conte
 - Integration tests are mandatory for integration behavior under `app/`, including but not limited to database persistence and Redis-backed state.
 - Under `pkg/`, integration tests are optional for libraries that integrate with databases, caches, or other persistence systems; unit tests remain mandatory.
 - Integration tests live in:
-  - `app/{context}/test/integration` (for example, `app/inventory/test/integration`)
+  - `app/{context}/test/integration/{bc}/...`, split by bounded context and mirroring the tested package path below `cmd/{bc}` or `internal/{bc}`. For example:
+    - `app/inventory/test/integration/vehicle/rest-api/bootstrap` tests `cmd/vehicle/rest-api/bootstrap`;
+    - `app/inventory/test/integration/vehicle/database/gorm` tests `internal/vehicle/database/gorm`.
   - `pkg/{name}/test/integration` (for example, `pkg/database/test/integration`, `pkg/domain/test/integration`, `pkg/message-relay/test/integration`)
+- Test helpers:
+  - Generic helpers that don't depend on any context go in `pkg` (for example, `pkg/database/test/integration/gorm.DatabaseSuite`).
+  - Helpers tied to one context go in `app/{context}/test/support`. Create it only when a second test needs the helper.
+- System tests run the built binaries. They live in `app/{context}/test/system`:
+  - `system/{bc}` runs each binary of a bounded context on its own, and also the binaries of that bounded context working together;
+  - cross-bounded-context flows go directly under `system/`.
 - Coverage target for integration tests is **100%** for the impacted integration package/scope.
 - When adding or updating integration tests, run them with coverage enabled and do not consider the task complete until the required 100% coverage is confirmed.
 

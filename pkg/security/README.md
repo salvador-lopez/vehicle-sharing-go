@@ -217,7 +217,7 @@ pkg/security/
 
 Unit tests generate ephemeral CAs in memory (no files, no network) per `pkg/` rules;
 integration tests under `pkg/security/test/integration` and
-`app/inventory/test/integration` hit real TLS-enabled MySQL / Redis / Kafka containers.
+`app/inventory/test/integration/{bc}` hit real TLS-enabled MySQL / Redis / Kafka containers.
 
 ---
 
