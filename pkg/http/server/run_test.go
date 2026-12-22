@@ -1,6 +1,6 @@
 //go:build unit
 
-package httpserver_test
+package server_test
 
 import (
 	"context"

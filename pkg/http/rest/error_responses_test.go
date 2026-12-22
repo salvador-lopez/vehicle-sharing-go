@@ -10,7 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
-	"vehicle-sharing-go/pkg/handler/rest"
+	"vehicle-sharing-go/pkg/http/rest"
 )
 
 func TestErrorResponses(t *testing.T) {

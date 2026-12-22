@@ -15,7 +15,7 @@ import (
 
 	"vehicle-sharing-go/app/inventory/cmd/vehicle/rest-api/bootstrap"
 	gormpkg "vehicle-sharing-go/pkg/database/gorm"
-	"vehicle-sharing-go/pkg/httpserver"
+	"vehicle-sharing-go/pkg/http/server"
 	"vehicle-sharing-go/pkg/security/tlsconfig"
 )
 
@@ -79,14 +79,14 @@ func serve(library string, newHandler func(ctx context.Context, d dependencies) 
 		return fmt.Errorf("listening on %s: %w", u.Host, err)
 	}
 
-	server := &http.Server{
+	srv := &http.Server{
 		Handler:           newHandler(ctx, dependencies{Dependencies: deps, url: u, logger: logger}),
 		TLSConfig:         tlsConfig,
 		ReadHeaderTimeout: readHeaderTimeout,
 	}
 
 	logger.Printf("%s listening on %s", library, u)
-	if err := httpserver.Run(ctx, server, listener, shutdownTimeout); err != nil {
+	if err := server.Run(ctx, srv, listener, shutdownTimeout); err != nil {
 		return fmt.Errorf("serving %s: %w", library, err)
 	}
 	logger.Println("shut down gracefully")

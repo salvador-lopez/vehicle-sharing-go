@@ -1,6 +1,6 @@
 //go:build unit
 
-package httpserver_test
+package server_test
 
 import (
 	"context"
@@ -13,7 +13,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"vehicle-sharing-go/pkg/httpserver"
+	"vehicle-sharing-go/pkg/http/server"
 	"vehicle-sharing-go/pkg/security/pki"
 )
 
@@ -35,12 +35,12 @@ func listen(t *testing.T) (net.Listener, string) {
 	return listener, listener.Addr().String()
 }
 
-// run starts httpserver.Run with server on listener and returns a function that cancels
+// run starts server.Run with srv on listener and returns a function that cancels
 // its context and the channel that receives its result.
-func run(listener net.Listener, server *http.Server) (context.CancelFunc, <-chan error) {
+func run(listener net.Listener, srv *http.Server) (context.CancelFunc, <-chan error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	result := make(chan error, 1)
-	go func() { result <- httpserver.Run(ctx, server, listener, shutdownTimeout) }()
+	go func() { result <- server.Run(ctx, srv, listener, shutdownTimeout) }()
 	return cancel, result
 }
 

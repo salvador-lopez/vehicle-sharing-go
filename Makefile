@@ -15,4 +15,4 @@ goa-gen:
 
 swaggo-gen:
 	$(MAKE) -C app/inventory swaggo-gen-vehicle \
-		PKG_DIR=$$(realpath pkg/handler/rest)
+		PKG_DIR=$$(realpath pkg/http/rest)
