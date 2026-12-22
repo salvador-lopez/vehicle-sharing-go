@@ -4,7 +4,6 @@ package rest_test
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -164,7 +163,7 @@ func (s *carUnitSuite) TestGet() {
 						Brand:         &tt.brand,
 						EngineSize:    &tt.engineSize,
 						FuelType:      &tt.fuelType,
-						Datamodel:     &tt.model,
+						Model:         &tt.model,
 						Year:          &tt.year,
 						AssemblyPlant: &tt.assemblyPlant,
 						SN:            &tt.sn,
@@ -183,30 +182,63 @@ func (s *carUnitSuite) TestGet() {
 	}
 }
 
-func (s *carUnitSuite) TestGetOverHTTPEncodesDatesAsRFC3339() {
+func (s *carUnitSuite) TestGetOverHTTPResponseBody() {
 	carID := uuid.MustParse("b1e3580a-acd5-4081-9d2c-74366a580f36")
 	createdAt := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	country, manufacturer, brand := "country", "manufacturer", "brand"
+	engineSize, fuelType, model := "2000", "Gasoline", "Jazz"
+	year, assemblyPlant, sn := "2023", "Barcelona", "411439"
 	s.mockCarQueryService.EXPECT().Find(gomock.Any(), carID).Return(&projection.Car{
 		ID:        carID,
 		CreatedAt: createdAt,
 		UpdatedAt: createdAt.Add(time.Second),
-		VINData:   &projection.VINData{VIN: "4Y1SL65848Z411439"},
-		Color:     "Spectral Blue",
+		VINData: &projection.VINData{
+			VIN:           "4Y1SL65848Z411439",
+			Country:       &country,
+			Manufacturer:  &manufacturer,
+			Brand:         &brand,
+			EngineSize:    &engineSize,
+			FuelType:      &fuelType,
+			Model:         &model,
+			Year:          &year,
+			AssemblyPlant: &assemblyPlant,
+			SN:            &sn,
+		},
+		Color: "Spectral Blue",
 	}, nil)
+
+	rr := s.getOverHTTP(carID)
+
+	s.Require().Equal(http.StatusOK, rr.Code, rr.Body.String())
+	s.Require().JSONEq(`{
+		"id": "b1e3580a-acd5-4081-9d2c-74366a580f36",
+		"createdAt": "2026-01-02T03:04:05Z",
+		"updatedAt": "2026-01-02T03:04:06Z",
+		"color": "Spectral Blue",
+		"vinData": {
+			"vin": "4Y1SL65848Z411439",
+			"country": "country",
+			"manufacturer": "manufacturer",
+			"brand": "brand",
+			"engineSize": "2000",
+			"fuelType": "Gasoline",
+			"model": "Jazz",
+			"year": "2023",
+			"assemblyPlant": "Barcelona",
+			"SN": "411439"
+		}
+	}`, rr.Body.String())
+}
+
+// getOverHTTP sends the request through the generated goa HTTP server, so the
+// response is encoded and validated against the design like in production.
+func (s *carUnitSuite) getOverHTTP(carID uuid.UUID) *httptest.ResponseRecorder {
 	mux := goahttp.NewMuxer()
 	carsvr.Mount(mux, carsvr.New(car.NewEndpoints(s.sut), mux, goahttp.RequestDecoder, goahttp.ResponseEncoder, nil, nil))
 	rr := httptest.NewRecorder()
-
 	mux.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, carsvr.GetCarPath(carID.String()), nil))
 
-	s.Require().Equal(http.StatusOK, rr.Code, rr.Body.String())
-	var body struct {
-		CreatedAt string `json:"createdAt"`
-		UpdatedAt string `json:"updatedAt"`
-	}
-	s.Require().NoError(json.Unmarshal(rr.Body.Bytes(), &body))
-	s.Require().Equal("2026-01-02T03:04:05Z", body.CreatedAt)
-	s.Require().Equal("2026-01-02T03:04:06Z", body.UpdatedAt)
+	return rr
 }
 
 func (s *carUnitSuite) TestCreate() {
