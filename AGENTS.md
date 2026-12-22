@@ -126,3 +126,12 @@ app/{context}/cmd/{name}/
 - Commands are thin glue: parse flags/config, build dependencies, call a library. They are not unit tested.
 - All logic (parsing, validation, generation) lives in a library package and follows the TDD workflow above (e.g. `devcerts.ParseDNSNames`, `devcerts.Write`).
 - Verify commands manually (run them, check exit codes and output) and report how they were verified.
+
+---
+
+## Documentation
+
+- Project documentation lives in [`docs/`](docs/README.md): `architecture/`, `adr/`, `howto/` and `security/`. The root `README.md` only holds the overview, the current status, a quick start and links.
+- A significant decision (structure, conventions, technology, security design) gets a new ADR in `docs/adr` in the same change that applies it, and a row in `docs/adr/README.md`. Superseded ADRs are kept with status `Superseded by NNNN`.
+- Keep the docs in sync in the same change: architecture pages when components or flows change, how-tos when commands, flags or Makefile targets change, and the status table, progress checklist and `phase-N-*.md` notes in `docs/security` when a security learning phase advances.
+- `AGENTS.md` stays the source of truth for development rules; the docs link to it instead of duplicating it.

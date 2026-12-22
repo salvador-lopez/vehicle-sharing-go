@@ -1,0 +1,44 @@
+# Testing strategy
+
+The rules (TDD workflow, coverage targets, what to test per package) are defined in
+[`AGENTS.md`](../../AGENTS.md), which is the source of truth. This page summarises them
+and shows where each kind of test lives. To run them, see
+[howto/testing.md](../howto/testing.md).
+
+## Workflow
+
+Every change follows **Red → Green → Refactor**, one test case per cycle, with a review
+stop after each step. When a behaviour already exists (for example, an error that is
+already propagated), a **mutation check** replaces the Red step: break the code, see the
+new test fail, restore it.
+
+## Kinds of tests
+
+| Kind | Build tag | Where | Dependencies |
+|------|-----------|-------|--------------|
+| Unit | `unit` | Next to the code (`*_test.go`) | Mocked with `gomock` (mocks are generated, never committed) |
+| Integration | `integration` | `app/{context}/test/integration/{bc}/...` and `pkg/{name}/test/integration/...` | Real MySQL, Redis, TLS handshakes |
+| System *(planned)* | — | `app/{context}/test/system/{bc}` and `app/{context}/test/system` | Built binaries, alone and together |
+
+Integration test paths mirror the tested package. For example,
+`app/inventory/test/integration/vehicle/rest-api/bootstrap` tests
+`app/inventory/cmd/vehicle/rest-api/bootstrap` (see
+[ADR 0002](../adr/0002-test-layout-per-bounded-context.md)).
+
+## What is tested how
+
+| Package kind | Tests | Coverage |
+|--------------|-------|----------|
+| `pkg/...` | Unit (mandatory), integration (optional, for persistence/TLS) | 100% |
+| `command/` | Unit, with the real domain (never mocked) | 100% |
+| `projection/` | Unit | 100% |
+| `domain/` | Indirectly, through `command/` and `projection/` | — |
+| `database/` | Integration; `database/in-memory` with unit tests | 100% of the integration scope |
+| `handler/` | Unit, mocking the use cases | — |
+| `cmd/` (cobra glue) | Verified manually; logic is moved to tested libraries | — |
+
+Coverage must be 100% except for unreachable `return err` branches (errors are always
+propagated, even when they can't happen today) and plain config pass-through.
+
+Concurrency in tests uses `testing/synctest` and `sync.WaitGroup` rather than
+`time.After` timeouts, so deadlocks fail immediately.
