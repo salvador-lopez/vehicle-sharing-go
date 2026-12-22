@@ -38,7 +38,7 @@ func TestNewServer(t *testing.T) {
 			root := newRootCA(t, "Root CA")
 			certFile, keyFile := tt.writeServerFiles(t, root)
 
-			url := startServer(t, certFile, keyFile)
+			url, _ := startServer(t, certFile, keyFile)
 
 			resp, err := newClient(clientConfig(root)).Get(url)
 			require.NoError(t, err)
@@ -113,7 +113,7 @@ func TestNewServerRejected(t *testing.T) {
 			root := newRootCA(t, "Root CA")
 			certFile, keyFile := tt.writeServerFiles(t, root)
 
-			url := startServer(t, certFile, keyFile)
+			url, _ := startServer(t, certFile, keyFile)
 
 			_, err := newClient(tt.clientConfig(t, root)).Get(url)
 			tt.requireErr(t, err)
@@ -121,11 +121,29 @@ func TestNewServerRejected(t *testing.T) {
 	}
 }
 
+func TestServerReload(t *testing.T) {
+	root := newRootCA(t, "Root CA")
+	certFile, keyFile := serverIssuedByRoot(t, root)
+	url, server := startServer(t, certFile, keyFile)
+
+	renewed := newServerCert(t, root)
+	renewedCertFile, renewedKeyFile := writeServerFiles(t, renewed)
+	require.NoError(t, os.Rename(renewedCertFile, certFile))
+	require.NoError(t, os.Rename(renewedKeyFile, keyFile))
+
+	require.NoError(t, server.Reload())
+
+	resp, err := newClient(clientConfig(root)).Get(url)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = resp.Body.Close() })
+	require.Equal(t, renewed.Certificate.SerialNumber, resp.TLS.PeerCertificates[0].SerialNumber)
+}
+
 func serverIssuedByRoot(t *testing.T, root *pki.CA) (certFile, keyFile string) {
 	return writeServerFiles(t, newServerCert(t, root))
 }
 
-func startServer(t *testing.T, certFile, keyFile string) (url string) {
+func startServer(t *testing.T, certFile, keyFile string) (url string, server *tlsconfig.Server) {
 	t.Helper()
 	server, err := tlsconfig.NewServer(certFile, keyFile)
 	require.NoError(t, err)
@@ -134,7 +152,7 @@ func startServer(t *testing.T, certFile, keyFile string) (url string) {
 	srv.TLS = server.Config()
 	srv.StartTLS()
 	t.Cleanup(srv.Close)
-	return srv.URL
+	return srv.URL, server
 }
 
 func clientConfig(root *pki.CA) *tls.Config {

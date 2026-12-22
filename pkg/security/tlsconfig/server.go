@@ -3,24 +3,46 @@ package tlsconfig
 import (
 	"crypto/tls"
 	"fmt"
+	"sync/atomic"
 )
 
-// Server holds the TLS configuration of a server loaded from PEM certificate and key files.
+// Server holds the TLS configuration of a server whose certificate is loaded from PEM
+// certificate and key files, and can be reloaded without restarting the server.
 type Server struct {
-	config *tls.Config
+	certFile, keyFile string
+	cert              atomic.Pointer[tls.Certificate]
+	config            *tls.Config
 }
 
 func NewServer(certFile, keyFile string) (*Server, error) {
-	cert, err := tls.LoadX509KeyPair(certFile, keyFile)
-	if err != nil {
-		return nil, fmt.Errorf("loading server key pair: %w", err)
+	s := &Server{certFile: certFile, keyFile: keyFile}
+	if err := s.Reload(); err != nil {
+		return nil, err
 	}
-	return &Server{config: &tls.Config{
-		MinVersion:   tls.VersionTLS13,
-		Certificates: []tls.Certificate{cert},
-	}}, nil
+	s.config = &tls.Config{
+		MinVersion:     tls.VersionTLS13,
+		GetCertificate: s.getCertificate,
+	}
+	return s, nil
 }
 
 func (s *Server) Config() *tls.Config {
 	return s.config
+}
+
+// Reload loads the certificate and key files again so that new handshakes use them.
+// Established connections keep the certificate they negotiated. On error the current
+// certificate is kept, e.g. when a renewer has replaced only one of the files.
+func (s *Server) Reload() error {
+	cert, err := tls.LoadX509KeyPair(s.certFile, s.keyFile)
+	if err != nil {
+		return fmt.Errorf("loading server key pair: %w", err)
+	}
+	s.cert.Store(&cert)
+	return nil
+}
+
+// getCertificate is called on every handshake, so it always returns the last loaded certificate.
+func (s *Server) getCertificate(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+	return s.cert.Load(), nil
 }
