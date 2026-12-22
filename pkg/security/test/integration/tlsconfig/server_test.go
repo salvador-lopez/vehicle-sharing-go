@@ -139,6 +139,23 @@ func TestServerReload(t *testing.T) {
 	require.Equal(t, renewed.Certificate.SerialNumber, resp.TLS.PeerCertificates[0].SerialNumber)
 }
 
+func TestServerReloadFails(t *testing.T) {
+	root := newRootCA(t, "Root CA")
+	current := newServerCert(t, root)
+	certFile, keyFile := writeServerFiles(t, current)
+	url, server := startServer(t, certFile, keyFile)
+
+	renewedCertFile, _ := writeServerFiles(t, newServerCert(t, root))
+	require.NoError(t, os.Rename(renewedCertFile, certFile))
+
+	require.ErrorContains(t, server.Reload(), "loading server key pair: tls: private key does not match public key")
+
+	resp, err := newClient(clientConfig(root)).Get(url)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = resp.Body.Close() })
+	require.Equal(t, current.Certificate.SerialNumber, resp.TLS.PeerCertificates[0].SerialNumber)
+}
+
 func serverIssuedByRoot(t *testing.T, root *pki.CA) (certFile, keyFile string) {
 	return writeServerFiles(t, newServerCert(t, root))
 }
