@@ -34,8 +34,9 @@ The schemas use `additionalProperties: false`. The handler unit tests validate r
 bodies against them with `handlertest.RequireMatchesSchema`. It embeds the schema files and
 delegates to the context-independent `pkg/testing/jsonschematest`, which is backed by
 [`santhosh-tekuri/jsonschema/v6`](https://github.com/santhosh-tekuri/jsonschema) and asserts
-`format` (`date-time`, `uuid`). Its `Validate` function returns an error, so it can be
-unit-tested directly; `RequireMatchesSchema` only wraps it with `require.NoError`. goa responses are produced through the generated HTTP server,
+`format` (`date-time`, `uuid`). Its only export is `RequireMatchesSchema`, which is tested through a
+table of passing and failing schemas and bodies, using a gomock `require.TestingT` that
+captures the reported error. goa responses are produced through the generated HTTP server,
 so goa's own encoding and validation run too.
 
 ## Consequences

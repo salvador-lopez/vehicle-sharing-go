@@ -10,9 +10,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Validate returns an error when body does not validate against the schema stored as
+// validate returns an error when body does not validate against the schema stored as
 // name in fsys. Formats such as date-time and uuid are asserted.
-func Validate(fsys fs.FS, name string, body []byte) error {
+func validate(fsys fs.FS, name string, body []byte) error {
 	raw, err := fs.ReadFile(fsys, name)
 	if err != nil {
 		return fmt.Errorf("read schema %s: %w", name, err)
@@ -43,10 +43,11 @@ func Validate(fsys fs.FS, name string, body []byte) error {
 	return nil
 }
 
-// RequireMatchesSchema fails the test when Validate returns an error.
+// RequireMatchesSchema fails the test when body does not validate against the schema
+// stored as name in fsys. Formats such as date-time and uuid are asserted.
 func RequireMatchesSchema(t require.TestingT, fsys fs.FS, name string, body []byte) {
 	if h, ok := t.(interface{ Helper() }); ok {
 		h.Helper()
 	}
-	require.NoError(t, Validate(fsys, name, body))
+	require.NoError(t, validate(fsys, name, body))
 }

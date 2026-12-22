@@ -3,12 +3,15 @@
 package jsonschematest_test
 
 import (
+	"fmt"
 	"testing"
 	"testing/fstest"
 
+	"github.com/golang/mock/gomock"
 	"github.com/stretchr/testify/require"
 
 	"vehicle-sharing-go/pkg/testing/jsonschematest"
+	"vehicle-sharing-go/pkg/testing/jsonschematest/mock"
 )
 
 const carSchema = `{
@@ -21,7 +24,7 @@ const carSchema = `{
 	}
 }`
 
-func TestValidate(t *testing.T) {
+func TestRequireMatchesSchema(t *testing.T) {
 	fsys := fstest.MapFS{
 		"car.schema.json":      {Data: []byte(carSchema)},
 		"not-json.schema.json": {Data: []byte(`{`)},
@@ -82,20 +85,25 @@ func TestValidate(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := jsonschematest.Validate(fsys, tt.schema, []byte(tt.body))
-
-			if tt.wantErr == nil {
-				require.NoError(t, err)
-				return
+			mockT := mock.NewMockTestingT(gomock.NewController(t))
+			var reported string
+			if tt.wantErr != nil {
+				mockT.EXPECT().Errorf(gomock.Any(), gomock.Any()).Do(func(format string, args ...any) {
+					reported = fmt.Sprintf(format, args...)
+				})
+				mockT.EXPECT().FailNow()
 			}
+
+			jsonschematest.RequireMatchesSchema(mockT, fsys, tt.schema, []byte(tt.body))
+
 			for _, want := range tt.wantErr {
-				require.ErrorContains(t, err, want)
+				require.Contains(t, reported, want)
 			}
 		})
 	}
 }
 
-func TestRequireMatchesSchema(t *testing.T) {
+func TestRequireMatchesSchemaWithTestingT(t *testing.T) {
 	fsys := fstest.MapFS{"car.schema.json": {Data: []byte(carSchema)}}
 
 	jsonschematest.RequireMatchesSchema(t, fsys, "car.schema.json", []byte(`{"model": "Jazz"}`))
