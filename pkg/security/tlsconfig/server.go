@@ -1,8 +1,10 @@
 package tlsconfig
 
 import (
+	"context"
 	"crypto/tls"
 	"fmt"
+	"os"
 	"sync/atomic"
 )
 
@@ -45,4 +47,11 @@ func (s *Server) Reload() error {
 // getCertificate is called on every handshake, so it always returns the last loaded certificate.
 func (s *Server) getCertificate(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 	return s.cert.Load(), nil
+}
+
+// ReloadOn reloads the certificate when a signal is received (e.g. SIGHUP sent by a
+// renewer) and reports the result to onReload.
+func (s *Server) ReloadOn(ctx context.Context, signals <-chan os.Signal, onReload func(error)) {
+	<-signals
+	onReload(s.Reload())
 }
