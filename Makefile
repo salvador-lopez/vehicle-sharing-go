@@ -23,11 +23,13 @@ LYCHEE_IMAGE = lycheeverse/lychee:0.24.2
 docs-check: docs-check-mermaid docs-check-links
 
 docs-check-mermaid:
-	docker run --rm -v "$(CURDIR)":/data:ro \
+	@echo "==> Checking Mermaid diagrams render"
+	@docker run --rm -v "$(CURDIR)":/data:ro \
 		--entrypoint sh $(MERMAID_CLI_IMAGE) \
 		-c 'set -e; for f; do echo "mermaid: $$f"; /home/mermaidcli/node_modules/.bin/mmdc -p /puppeteer-config.json -q -i "$$f" -o /tmp/out.md; done' \
 		sh $$(git grep -l '^```mermaid' -- '*.md')
 
 docs-check-links:
-	docker run --rm -v "$(CURDIR)":/input:ro $(LYCHEE_IMAGE) \
+	@echo "==> Checking relative links and anchors"
+	@docker run --rm -v "$(CURDIR)":/input:ro $(LYCHEE_IMAGE) \
 		--offline --include-fragments --hidden '/input/**/*.md'
