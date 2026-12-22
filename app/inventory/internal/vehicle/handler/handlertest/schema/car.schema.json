@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Car resource (net/http and gin)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id", "createdAt", "updatedAt", "vin", "country", "manufacturer", "brand",
+    "engineSize", "fuelType", "model", "year", "assemblyPlant", "sn", "color"
+  ],
+  "properties": {
+    "id": { "type": "string", "format": "uuid" },
+    "createdAt": { "type": "string", "format": "date-time" },
+    "updatedAt": { "type": "string", "format": "date-time" },
+    "vin": { "type": "string" },
+    "country": { "type": ["string", "null"] },
+    "manufacturer": { "type": ["string", "null"] },
+    "brand": { "type": ["string", "null"] },
+    "engineSize": { "type": ["string", "null"] },
+    "fuelType": { "type": ["string", "null"] },
+    "model": { "type": ["string", "null"] },
+    "year": { "type": ["string", "null"] },
+    "assemblyPlant": { "type": ["string", "null"] },
+    "sn": { "type": ["string", "null"] },
+    "color": { "type": "string" }
+  }
+}

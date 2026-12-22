@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Car resource (goa)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "createdAt", "updatedAt", "color", "vinData"],
+  "properties": {
+    "id": { "type": "string", "format": "uuid" },
+    "createdAt": { "type": "string", "format": "date-time" },
+    "updatedAt": { "type": "string", "format": "date-time" },
+    "color": { "type": "string" },
+    "vinData": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["vin"],
+      "properties": {
+        "vin": { "type": "string" },
+        "country": { "type": "string" },
+        "manufacturer": { "type": "string" },
+        "brand": { "type": "string" },
+        "engineSize": { "type": "string" },
+        "fuelType": { "type": "string" },
+        "model": { "type": "string" },
+        "year": { "type": "string" },
+        "assemblyPlant": { "type": "string" },
+        "SN": { "type": "string" }
+      }
+    }
+  }
+}

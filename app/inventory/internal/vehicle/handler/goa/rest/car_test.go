@@ -22,6 +22,7 @@ import (
 	"vehicle-sharing-go/app/inventory/internal/vehicle/command"
 	"vehicle-sharing-go/app/inventory/internal/vehicle/handler/goa/gen/car"
 	carsvr "vehicle-sharing-go/app/inventory/internal/vehicle/handler/goa/gen/http/car/server"
+	"vehicle-sharing-go/app/inventory/internal/vehicle/handler/handlertest"
 	"vehicle-sharing-go/app/inventory/internal/vehicle/projection"
 )
 
@@ -182,7 +183,7 @@ func (s *carUnitSuite) TestGet() {
 	}
 }
 
-func (s *carUnitSuite) TestGetOverHTTPResponseBody() {
+func (s *carUnitSuite) TestGetOverHTTPMatchesSchema() {
 	carID := uuid.MustParse("b1e3580a-acd5-4081-9d2c-74366a580f36")
 	createdAt := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	country, manufacturer, brand := "country", "manufacturer", "brand"
@@ -210,24 +211,7 @@ func (s *carUnitSuite) TestGetOverHTTPResponseBody() {
 	rr := s.getOverHTTP(carID)
 
 	s.Require().Equal(http.StatusOK, rr.Code, rr.Body.String())
-	s.Require().JSONEq(`{
-		"id": "b1e3580a-acd5-4081-9d2c-74366a580f36",
-		"createdAt": "2026-01-02T03:04:05Z",
-		"updatedAt": "2026-01-02T03:04:06Z",
-		"color": "Spectral Blue",
-		"vinData": {
-			"vin": "4Y1SL65848Z411439",
-			"country": "country",
-			"manufacturer": "manufacturer",
-			"brand": "brand",
-			"engineSize": "2000",
-			"fuelType": "Gasoline",
-			"model": "Jazz",
-			"year": "2023",
-			"assemblyPlant": "Barcelona",
-			"SN": "411439"
-		}
-	}`, rr.Body.String())
+	handlertest.RequireMatchesSchema(s.T(), handlertest.GoaCarSchema, rr.Body.Bytes())
 }
 
 // getOverHTTP sends the request through the generated goa HTTP server, so the

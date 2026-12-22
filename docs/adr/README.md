@@ -18,3 +18,4 @@ Format: Status, Context, Decision, Consequences ([ADR 0001](0001-record-architec
 | 0011 | [Incremental client authentication on the REST API](0011-incremental-rest-client-authentication.md) | Accepted (not yet implemented) |
 | 0012 | [JOSE as the default message envelope, CMS as a learning variant](0012-jose-default-cms-learning-variant.md) | Accepted (not yet implemented) |
 | 0013 | [Mermaid for diagrams](0013-mermaid-for-diagrams.md) | Accepted |
+| 0014 | [Hand-written JSON Schemas for REST response contracts](0014-json-schema-rest-contracts.md) | Accepted |

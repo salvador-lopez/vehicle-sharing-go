@@ -13,6 +13,7 @@ import (
 	"vehicle-sharing-go/app/inventory/internal/vehicle/command"
 	"vehicle-sharing-go/app/inventory/internal/vehicle/handler/gin/rest"
 	"vehicle-sharing-go/app/inventory/internal/vehicle/handler/gin/rest/mock"
+	"vehicle-sharing-go/app/inventory/internal/vehicle/handler/handlertest"
 	"vehicle-sharing-go/app/inventory/internal/vehicle/projection"
 	"vehicle-sharing-go/pkg/domain"
 
@@ -130,6 +131,7 @@ func (s *carUnitSuite) TestGetNoErr() {
 			s.sut.Get(s.c)
 
 			s.Require().Equal(http.StatusOK, s.rr.Code)
+			handlertest.RequireMatchesSchema(s.T(), handlertest.CarSchema, s.rr.Body.Bytes())
 
 			var actualProjection projection.Car
 			err := json.NewDecoder(s.rr.Body).Decode(&actualProjection)

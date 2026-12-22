@@ -34,8 +34,15 @@ Integration test paths mirror the tested package. For example,
 | `projection/` | Unit | 100% |
 | `domain/` | Indirectly, through `command/` and `projection/` | — |
 | `database/` | Integration; `database/in-memory` with unit tests | 100% of the integration scope |
-| `handler/` | Unit, mocking the use cases | — |
+| `handler/` | Unit, mocking the use cases; responses validated against JSON Schemas | — |
 | `cmd/` (cobra glue) | Verified manually; logic is moved to tested libraries | — |
+
+REST response contracts are hand-written JSON Schemas in
+`app/inventory/internal/vehicle/handler/handlertest/schema`. Handler tests validate real
+response bodies against them with `handlertest.RequireMatchesSchema`, which builds on the
+generic `pkg/testing/jsonschematest`. goa responses go
+through the generated HTTP server, so goa's own encoding and validation are covered too (see
+[ADR 0014](../adr/0014-json-schema-rest-contracts.md)).
 
 Coverage must be 100% except for unreachable `return err` branches (errors are always
 propagated, even when they can't happen today) and plain config pass-through.
