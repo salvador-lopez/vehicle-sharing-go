@@ -127,11 +127,11 @@ func serverIssuedByRoot(t *testing.T, root *pki.CA) (certFile, keyFile string) {
 
 func startServer(t *testing.T, certFile, keyFile string) (url string) {
 	t.Helper()
-	config, err := tlsconfig.NewServer(certFile, keyFile)
+	server, err := tlsconfig.NewServer(certFile, keyFile)
 	require.NoError(t, err)
 
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	srv.TLS = config
+	srv.TLS = server.Config()
 	srv.StartTLS()
 	t.Cleanup(srv.Close)
 	return srv.URL

@@ -46,11 +46,11 @@ func serve(library string, newHandler func(ctx context.Context, d dependencies) 
 	// With --secure, missing or invalid certificate files stop the service: never fall back to plain HTTP.
 	var tlsConfig *tls.Config
 	if secure {
-		var err error
-		tlsConfig, err = tlsconfig.NewServer(tlsCert, tlsKey)
+		tlsServer, err := tlsconfig.NewServer(tlsCert, tlsKey)
 		if err != nil {
 			return fmt.Errorf("loading TLS config: %w", err)
 		}
+		tlsConfig = tlsServer.Config()
 	}
 
 	u, err := serverURL()

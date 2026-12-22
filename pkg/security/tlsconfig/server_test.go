@@ -18,7 +18,7 @@ import (
 func TestNewServer(t *testing.T) {
 	server, certFile, keyFile := writeServerFiles(t)
 
-	config, err := tlsconfig.NewServer(certFile, keyFile)
+	srv, err := tlsconfig.NewServer(certFile, keyFile)
 
 	require.NoError(t, err)
 	require.Equal(t, &tls.Config{
@@ -28,7 +28,7 @@ func TestNewServer(t *testing.T) {
 			PrivateKey:  server.Signer,
 			Leaf:        server.Certificate,
 		}},
-	}, config)
+	}, srv.Config())
 }
 
 func TestNewServerFails(t *testing.T) {
