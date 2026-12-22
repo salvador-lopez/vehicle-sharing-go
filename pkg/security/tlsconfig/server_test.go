@@ -3,11 +3,14 @@
 package tlsconfig_test
 
 import (
+	"context"
 	"crypto/tls"
 	"os"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/require"
@@ -44,21 +47,38 @@ func TestNewServerFails(t *testing.T) {
 }
 
 func TestServerReloadOn(t *testing.T) {
-	_, certFile, keyFile := writeServerFiles(t)
-	srv, err := tlsconfig.NewServer(certFile, keyFile)
-	require.NoError(t, err)
-	signals := make(chan os.Signal, 1)
-	reloaded := make(chan error, 1)
-	go srv.ReloadOn(t.Context(), signals, func(err error) { reloaded <- err })
-	renewServerFiles(t, certFile, keyFile)
-	signals <- syscall.SIGHUP
-	require.NoError(t, receive(t, reloaded, "first reload not reported"))
+	synctest.Test(t, func(t *testing.T) {
+		_, certFile, keyFile := writeServerFiles(t)
+		srv, err := tlsconfig.NewServer(certFile, keyFile)
+		require.NoError(t, err)
+		signals := make(chan os.Signal, 1)
+		reloaded := make(chan error, 1)
+		go srv.ReloadOn(t.Context(), signals, func(err error) { reloaded <- err })
+		renewServerFiles(t, certFile, keyFile)
+		signals <- syscall.SIGHUP
+		require.NoError(t, <-reloaded)
 
-	renewed := renewServerFiles(t, certFile, keyFile)
-	signals <- syscall.SIGHUP
+		renewed := renewServerFiles(t, certFile, keyFile)
+		signals <- syscall.SIGHUP
 
-	require.NoError(t, receive(t, reloaded, "second reload not reported"))
-	requireServes(t, srv, renewed)
+		require.NoError(t, <-reloaded)
+		requireServes(t, srv, renewed)
+	})
+}
+
+func TestServerReloadOnReturnsWhenContextIsDone(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		_, certFile, keyFile := writeServerFiles(t)
+		srv, err := tlsconfig.NewServer(certFile, keyFile)
+		require.NoError(t, err)
+		ctx, cancel := context.WithCancel(t.Context())
+		var returned sync.WaitGroup
+		returned.Go(func() { srv.ReloadOn(ctx, make(chan os.Signal), func(error) {}) })
+
+		cancel()
+
+		returned.Wait()
+	})
 }
 
 // renewServerFiles replaces the served files like a renewer does: new files are written
@@ -69,17 +89,6 @@ func renewServerFiles(t *testing.T, certFile, keyFile string) (renewed *pki.Leaf
 	require.NoError(t, os.Rename(renewedCertFile, certFile))
 	require.NoError(t, os.Rename(renewedKeyFile, keyFile))
 	return renewed
-}
-
-func receive(t *testing.T, errs <-chan error, failure string) error {
-	t.Helper()
-	select {
-	case err := <-errs:
-		return err
-	case <-time.After(time.Second):
-		require.FailNow(t, failure)
-		return nil
-	}
 }
 
 func requireServes(t *testing.T, srv *tlsconfig.Server, leaf *pki.Leaf) {

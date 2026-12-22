@@ -36,6 +36,11 @@ The project is organized by application contexts under `app/` (one app per conte
 - When adding or updating tests for existing production code, run the relevant test command with coverage enabled (e.g. `go test ./... -cover` or a package-scoped equivalent with `-cover`).
 - 100% coverage remains mandatory for the impacted `command/` and `projection/` packages. Do not consider the task done until coverage confirms this threshold.
 
+### Synchronising goroutines in tests
+- Use `sync.WaitGroup` for signals that carry no data. Use `wg.Go(func() { ... })` + `wg.Wait()` rather than manual `Add`/`Done`.
+- When a wait could block forever in the failing case (e.g. "returns when the context is done"), run the test inside `testing/synctest.Test`. If every goroutine in the bubble is blocked, it fails immediately with a deadlock instead of hanging or needing `time.After` timeouts.
+- Use channels only when a value or an error has to be passed.
+
 ### `pkg/`
 - **Unit tests are mandatory for shared libraries under `pkg/`.**
 - Test files live alongside the production code (e.g. `pkg/message-relay/source/binlog/redis/state_test.go`).
