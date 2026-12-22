@@ -4,6 +4,7 @@ package projection_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -85,6 +86,48 @@ func (s *carProjectorUnitSuite) TestProjectCarCreatedCarRepoCreateErr() {
 	s.carRepo.EXPECT().Create(s.ctx, gomock.Any()).Return(carRepoCreateErr)
 
 	s.Require().EqualError(s.runSut(), carRepoCreateErr.Error())
+}
+
+func (s *carProjectorUnitSuite) TestCarJSONFieldNames() {
+	createdAt := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	car := s.buildCarProjection(
+		uuid.MustParse("b1e3580a-acd5-4081-9d2c-74366a580f36"),
+		createdAt,
+		createdAt.Add(time.Second),
+		s.buildVinDataProjection(
+			"4Y1SL65848Z411439",
+			"country",
+			"manufacturer",
+			"brand",
+			"2000",
+			"Gasoline",
+			"Jazz",
+			"2023",
+			"Barcelona",
+			"411439",
+		),
+		"Spectral Blue",
+	)
+
+	actual, err := json.Marshal(car)
+
+	s.Require().NoError(err)
+	s.Require().JSONEq(`{
+		"id": "b1e3580a-acd5-4081-9d2c-74366a580f36",
+		"createdAt": "2026-01-02T03:04:05Z",
+		"updatedAt": "2026-01-02T03:04:06Z",
+		"vin": "4Y1SL65848Z411439",
+		"country": "country",
+		"manufacturer": "manufacturer",
+		"brand": "brand",
+		"engineSize": "2000",
+		"fuelType": "Gasoline",
+		"model": "Jazz",
+		"year": "2023",
+		"assemblyPlant": "Barcelona",
+		"sn": "411439",
+		"color": "Spectral Blue"
+	}`, string(actual))
 }
 
 func (s *carProjectorUnitSuite) buildCarProjection(
