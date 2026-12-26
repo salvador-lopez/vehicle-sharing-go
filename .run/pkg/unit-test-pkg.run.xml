@@ -1,0 +1,16 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="unit-test-pkg" type="GoTestRunConfiguration" factoryName="Go Test" folderName="pkg">
+    <module name="vehicle-sharing-go" />
+    <working_directory value="$PROJECT_DIR$/pkg" />
+    <go_parameters value="-tags=unit -race -coverpkg=./..." />
+    <envs>
+      <env name="CGO_ENABLED" value="1" />
+    </envs>
+    <kind value="DIRECTORY" />
+    <package value="vehicle-sharing-go/pkg" />
+    <directory value="$PROJECT_DIR$/pkg" />
+    <framework value="gotest" />
+    <pattern value="^Test" />
+    <method v="2" />
+  </configuration>
+</component>

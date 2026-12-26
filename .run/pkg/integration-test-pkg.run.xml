@@ -2,11 +2,12 @@
   <configuration default="false" name="integration-test-pkg" type="GoTestRunConfiguration" factoryName="Go Test" folderName="pkg">
     <module name="vehicle-sharing-go" />
     <working_directory value="$PROJECT_DIR$/pkg" />
-    <go_parameters value="-tags=integration -coverpkg=./..." />
+    <go_parameters value="-tags=integration -p 1 -race -coverpkg=./..." />
     <envs>
       <env name="MYSQL_USER" value="inventory" />
       <env name="MYSQL_PASSWORD" value="inventory" />
       <env name="MYSQL_DATABASE" value="inventory_test" />
+      <env name="MYSQL_MESSAGE_RELAY_DATABASE" value="message_relay_test" />
       <env name="MYSQL_HOST" value="localhost" />
       <env name="MYSQL_PORT" value="3308" />
       <env name="CGO_ENABLED" value="1" />

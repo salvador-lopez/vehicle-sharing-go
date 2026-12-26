@@ -25,7 +25,7 @@ func Execute() {
 
 func init() {
 	cobra.OnInitialize(func() {
-		cmd.InitConfig(cmd.NewConfigYaml("./app/inventory/cmd/vehicle/message-relay/cmd", "message-relay"))
+		cmd.InitConfig(cmd.NewConfigYaml("./cmd/vehicle/message-relay/cmd", "message-relay"))
 	})
 
 	rootCmd.Flags().BoolP("toggle", "t", false, "Help message for toggle")

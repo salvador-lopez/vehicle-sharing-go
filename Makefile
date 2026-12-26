@@ -16,6 +16,12 @@ goa-gen:
 swaggo-gen:
 	$(MAKE) -C app/inventory swaggo-gen-vehicle \
 		PKG_DIR=$$(realpath pkg/http/rest)
+
+# Services: delegated to app/inventory so they run from the module root.
+dev-certs run-rest-api-goa run-rest-api-goa-secure run-rest-api-net-http run-rest-api-net-http-secure \
+run-rest-api-gin run-rest-api-gin-secure run-message-relay run-domain-event-consumer:
+	$(MAKE) -C app/inventory $@
+
 # Documentation checks (Docker): Mermaid diagrams render and relative links/anchors resolve.
 MERMAID_CLI_IMAGE = minlag/mermaid-cli:12.0.0
 LYCHEE_IMAGE = lycheeverse/lychee:0.24.2

@@ -31,4 +31,11 @@ docker compose up -d
 | `broker` | `localhost:19092` (host), `broker:9092` (containers) | Kafka |
 | `kafka-setup` | — | One-shot: creates the `inventory-vehicles-car` topic |
 
+MySQL only runs `init.sql` when its volume is first created. If an older container is missing
+a database (`Unknown database 'inventory_test'`), apply the idempotent script again:
+
+```bash
+docker compose exec -T mysql-inventory mysql -uroot -proot < app/inventory/docker/mysql/init.sql
+```
+
 Next: [run the services](running-services.md).

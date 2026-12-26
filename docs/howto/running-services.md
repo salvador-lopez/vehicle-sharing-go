@@ -1,7 +1,8 @@
 # Run the services
 
-All commands run from `app/inventory` unless stated otherwise. Start the
-[infrastructure](dev-environment.md) first.
+All commands run from `app/inventory` unless stated otherwise. The root `Makefile`
+delegates every `run-*` target and `dev-certs`, so `make run-message-relay` also works from
+the repo root. Start the [infrastructure](dev-environment.md) first.
 
 ## REST API
 
@@ -33,29 +34,35 @@ domain event consumer are running.
 
 ## Message relay and domain event consumer
 
-Both read a YAML file next to their `root.go`. Create it from the committed template the
-first time:
+Both read a YAML file next to their `root.go`, resolved relative to `app/inventory`. The
+`make` targets copy it from the committed `*.yaml.dist` template when it's missing:
+
+```bash
+make run-message-relay
+make run-domain-event-consumer
+```
+
+Or create the files once and run the commands directly:
 
 ```bash
 cp cmd/vehicle/message-relay/cmd/message-relay.yaml.dist cmd/vehicle/message-relay/cmd/message-relay.yaml
 cp cmd/vehicle/domain-event-consumer/cmd/consumer.yaml.dist cmd/vehicle/domain-event-consumer/cmd/consumer.yaml
-```
-
-```bash
 go run ./cmd/vehicle/message-relay run
 go run ./cmd/vehicle/domain-event-consumer start
 ```
 
 ## GoLand run configurations
 
-The `.run` folder contains shared run configurations:
+The `.run` folder mirrors the `make` targets (see [`.run/README.md`](../../.run/README.md)
+for the full mapping):
 
 - REST API: [goa](../../.run/inventory/vehicles/rest-api-goa.run.xml),
-  [net/http](../../.run/inventory/vehicles/rest-api-nethttp.run.xml),
-  [gin](../../.run/inventory/vehicles/rest-api-gin.run.xml)
+  [net/http](../../.run/inventory/vehicles/rest-api-net-http.run.xml),
+  [gin](../../.run/inventory/vehicles/rest-api-gin.run.xml), each with a `-secure` variant
 - [Domain event consumer (Kafka)](../../.run/inventory/vehicles/domain-event-consumer-kafka.run.xml)
 - [Message relay (MySQL binlog)](../../.run/inventory/vehicles/message-relay-mysql-binlog.run.xml)
-- Integration tests: see [`.run/README.md`](../../.run/README.md)
+- Unit and integration tests
 
-Their working directory is the project root, so `--secure` looks for `certs/` there; use
-the `make` targets or pass `--tls-cert`/`--tls-key` explicitly.
+Service configurations run from `app/inventory`, like the `make` targets, so the default
+`certs/` and YAML paths resolve. They don't create missing files: run `make dev-certs`
+before a `-secure` config, and create the YAML files once (or run the `make` target once).

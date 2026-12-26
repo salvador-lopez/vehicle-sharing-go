@@ -2,7 +2,7 @@
   <configuration default="false" name="integration-test-inventory" type="GoTestRunConfiguration" factoryName="Go Test" folderName="inventory">
     <module name="vehicle-sharing-go" />
     <working_directory value="$PROJECT_DIR$/app/inventory" />
-    <go_parameters value="-tags=integration -coverpkg=./..." />
+    <go_parameters value="-tags=integration -p 1 -race -coverpkg=./..." />
     <envs>
       <env name="MYSQL_USER" value="inventory" />
       <env name="MYSQL_PASSWORD" value="inventory" />

@@ -68,3 +68,13 @@ run-rest-api-gin:
 
 run-rest-api-gin-secure: dev-certs
 	go run ./cmd/vehicle/rest-api gin --secure
+
+# Config files are copied from the committed *.yaml.dist templates only when missing.
+cmd/vehicle/message-relay/cmd/message-relay.yaml cmd/vehicle/domain-event-consumer/cmd/consumer.yaml:
+	cp $@.dist $@
+
+run-message-relay: cmd/vehicle/message-relay/cmd/message-relay.yaml
+	go run ./cmd/vehicle/message-relay run
+
+run-domain-event-consumer: cmd/vehicle/domain-event-consumer/cmd/consumer.yaml
+	go run ./cmd/vehicle/domain-event-consumer start

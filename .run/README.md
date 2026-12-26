@@ -1,17 +1,44 @@
 # IDE Run Configurations
 
-## Integration test configs
+Every configuration has a `make` equivalent, so services and test suites can be run from
+GoLand or from the terminal with the same working directory, flags and environment.
 
-- `integration-test-inventory` (folder: `inventory`) — runs all integration
-  tests in the `app/inventory` Go module (`-tags=integration`).
-- `integration-test-pkg` (folder: `pkg`) — runs all integration tests in the
-  `pkg` Go module (`-tags=integration`). Separate config because `pkg` is a
-  distinct Go module and can't be covered by a single `go test` invocation
-  rooted in `app/inventory`.
-- `integration-test` (Compound, project root) — runs both of the above
-  together, each in its own tab (JetBrains Compound configs run children in
-  parallel, not merged into one process). Supports plain Run, Debug, and
-  Run with Coverage — each child tab shows its own results/coverage.
+## Services (folder `inventory/vehicles`)
+
+All run from `app/inventory`, the same directory the `make` targets use.
+
+| Configuration | `make` target (in `app/inventory` or repo root) |
+|---------------|-------------------------------------------------|
+| `rest-api-goa`, `rest-api-goa-secure` | `run-rest-api-goa`, `run-rest-api-goa-secure` |
+| `rest-api-net-http`, `rest-api-net-http-secure` | `run-rest-api-net-http`, `run-rest-api-net-http-secure` |
+| `rest-api-gin`, `rest-api-gin-secure` | `run-rest-api-gin`, `run-rest-api-gin-secure` |
+| `message-relay-mysql-binlog` | `run-message-relay` |
+| `domain-event-consumer-kafka` | `run-domain-event-consumer` |
+
+The `make` targets also create missing prerequisites; the IDE configurations don't:
+
+- `-secure` configs need `certs/server.crt` and `certs/server.key`: run `make dev-certs`.
+- The message relay and the consumer need their YAML file: copy it from `*.yaml.dist` or
+  run the `make` target once.
+
+## Test configs
+
+| Configuration | `make` target |
+|---------------|---------------|
+| `unit-test-inventory` (folder `inventory`) | `make -C app/inventory unit-test` |
+| `unit-test-pkg` (folder `pkg`) | `make -C pkg unit-test` |
+| `unit-test` (Compound) | `make unit-test` |
+| `integration-test-inventory` (folder `inventory`) | `make -C app/inventory integration-test` |
+| `integration-test-pkg` (folder `pkg`) | `make -C pkg integration-test` |
+| `integration-test` (Compound) | `make integration-test` |
+
+`pkg` is a separate Go module, so it can't be covered by one `go test` invocation rooted in
+`app/inventory`; hence one config per module plus a Compound. JetBrains Compound configs run
+their children in parallel, each in its own tab, and support Run, Debug and Run with
+Coverage. `make` runs the modules one after the other.
+
+The `make` targets regenerate mocks (and goa code) first; the IDE configs assume they
+already exist (`make mock-gen`).
 
 ### Notes
 
@@ -20,6 +47,7 @@
   package instead of the production code it exercises, showing as 0%.
 - Debugging via the compound config debugs each child process
   independently; set breakpoints in the relevant module's code as usual.
+- Integration tests use `-p 1` because packages share the same databases.
 
-Both configs require the local MySQL (`inventory_test` DB) and Redis
-containers to be up (`docker compose up -d` from the repo root).
+Integration tests require the local MySQL (`inventory_test` and `message_relay_test`
+DBs) and Redis containers to be up (`docker compose up -d` from the repo root).

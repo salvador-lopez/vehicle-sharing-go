@@ -1,0 +1,7 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="unit-test" type="CompoundRunConfigurationType">
+    <toRun name="unit-test-inventory" type="GoTestRunConfiguration" />
+    <toRun name="unit-test-pkg" type="GoTestRunConfiguration" />
+    <method v="2" />
+  </configuration>
+</component>
