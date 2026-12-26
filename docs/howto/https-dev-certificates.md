@@ -79,7 +79,7 @@ acts as the client and captures its own traffic, which crosses the Docker networ
 host. Start the API without `--secure` (`make run-rest-api-net-http`), then:
 
 ```bash
-docker run --rm nicolaka/netshoot:v0.13 sh -c '
+docker run --rm nicolaka/netshoot:v0.17 sh -c '
 tcpdump -i eth0 -n -s0 -A "tcp port 8088" & sleep 1
 curl -s -X POST http://host.docker.internal:8088/api/inventory/vehicles/cars \
   -H "Content-Type: application/json" \
@@ -91,13 +91,13 @@ The request, the VIN and the response are printed in clear. Restart the API with
 `--secure` and capture the same request over HTTPS:
 
 ```bash
-docker run --rm -v "$PWD/certs/ca.crt":/ca.crt:ro nicolaka/netshoot:v0.13 sh -c '
+docker run --rm -v "$PWD/certs/ca.crt":/ca.crt:ro nicolaka/netshoot:v0.17 sh -c '
 tcpdump -i eth0 -n -s0 -w /tmp/c.pcap "tcp port 8088" 2>/dev/null & sleep 1
 curl -s --cacert /ca.crt --connect-to localhost:8088:host.docker.internal:8088 \
   -X POST https://localhost:8088/api/inventory/vehicles/cars \
   -H "Content-Type: application/json" \
   -d "{\"id\":\"9a3d6c2e-3f1b-4b6e-9d8a-0f2c1e5b7a41\",\"vin\":\"4Y1SL65848Z411439\",\"color\":\"Spectral Blue\"}"
-sleep 1; kill %1; sleep 1
+sleep 1; kill %1; wait
 echo "VIN occurrences: $(grep -a -c 4Y1SL65848Z411439 /tmp/c.pcap)"
 tshark -r /tmp/c.pcap -d tcp.port==8088,tls -Y tls -T fields \
   -e ip.src -e tls.handshake.type -e tls.handshake.extensions_server_name -e tls.record.length'

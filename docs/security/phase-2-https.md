@@ -35,6 +35,11 @@ SNI `localhost` and a ServerHello choosing TLS 1.3 (`0x0304`) with
 `TLS_AES_128_GCM_SHA256` (`0x1301`). Everything after that is encrypted records: the
 ~950-byte one is the leaf plus intermediate certificate.
 
+The key exchange depends on the client. curl with OpenSSL 3.5+ (`netshoot` v0.17) offers
+`X25519MLKEM768`, a hybrid post-quantum key exchange, and our Go server picks it without
+any code change. That makes the ClientHello ~1.5 KB instead of ~500 bytes. Older clients
+get plain `X25519`.
+
 
 - **TLS hides content, not metadata.** An eavesdropper still learns who talks to whom,
   when, how much, and the hostname in the SNI. Hiding the SNI needs Encrypted Client
