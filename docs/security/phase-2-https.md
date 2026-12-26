@@ -18,7 +18,7 @@ How to run it: [howto/https-dev-certificates.md](../howto/https-dev-certificates
 
 ## Attack demo: what an eavesdropper sees
 
-We captured the same `POST /cars` from a client container (`nicolaka/netshoot`, see the
+We captured the same `POST /cars` from a client container (`tools/sniffer`, see the
 [how-to](../howto/https-dev-certificates.md#5-see-what-an-eavesdropper-sees)), first over
 HTTP, then with `--secure`.
 
@@ -35,7 +35,7 @@ SNI `localhost` and a ServerHello choosing TLS 1.3 (`0x0304`) with
 `TLS_AES_128_GCM_SHA256` (`0x1301`). Everything after that is encrypted records: the
 ~950-byte one is the leaf plus intermediate certificate.
 
-The key exchange depends on the client. curl with OpenSSL 3.5+ (`netshoot` v0.17) offers
+The key exchange depends on the client. curl with OpenSSL 3.5+ (as in `tools/sniffer`) offers
 `X25519MLKEM768`, a hybrid post-quantum key exchange, and our Go server picks it without
 any code change. That makes the ClientHello ~1.5 KB instead of ~500 bytes. Older clients
 get plain `X25519`.

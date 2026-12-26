@@ -33,3 +33,10 @@ docs-check-links:
 	@echo "==> Checking relative links and anchors"
 	@docker run --rm -v "$(CURDIR)":/input:ro $(LYCHEE_IMAGE) \
 		--offline --include-fragments --hidden '/input/**/*.md'
+
+# Network tools for the eavesdropping demo (tools/sniffer).
+SNIFFER_IMAGE = vehicle-sharing-go/sniffer
+
+sniffer:
+	@echo "==> Building $(SNIFFER_IMAGE)"
+	@docker build -q -t $(SNIFFER_IMAGE) tools/sniffer >/dev/null
