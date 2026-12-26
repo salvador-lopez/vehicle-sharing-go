@@ -88,7 +88,7 @@ Start the API without `--secure` (`make run-rest-api-net-http`), then:
 ```bash
 docker run --rm vehicle-sharing-go/sniffer sh -c '
 tcpdump -i eth0 -n -s0 -A "tcp port 8088" 2>/tmp/err &
-until grep -q listening /tmp/err; do sleep 0.1; done
+until grep -qs listening /tmp/err; do sleep 0.1; done
 curl -s -X POST http://host.docker.internal:8088/api/inventory/vehicles/cars \
   -H "Content-Type: application/json" \
   -d "{\"id\":\"9a3d6c2e-3f1b-4b6e-9d8a-0f2c1e5b7a41\",\"vin\":\"4Y1SL65848Z411439\",\"color\":\"Spectral Blue\"}"
@@ -101,7 +101,7 @@ The request, the VIN and the response are printed in clear. Restart the API with
 ```bash
 docker run --rm -v "$PWD/certs/ca.crt":/ca.crt:ro vehicle-sharing-go/sniffer sh -c '
 tcpdump -i eth0 -n -s0 -w /tmp/c.pcap "tcp port 8088" 2>/tmp/err &
-until grep -q listening /tmp/err; do sleep 0.1; done
+until grep -qs listening /tmp/err; do sleep 0.1; done
 curl -s --cacert /ca.crt --connect-to localhost:8088:host.docker.internal:8088 \
   -X POST https://localhost:8088/api/inventory/vehicles/cars \
   -H "Content-Type: application/json" \
@@ -112,7 +112,8 @@ tshark -r /tmp/c.pcap -d tcp.port==8088,tls -Y tls -T fields \
   -e ip.src -e tls.handshake.type -e tls.handshake.extensions_server_name -e tls.record.length'
 ```
 
-- `until grep -q listening ...` waits until `tcpdump` is capturing. A fixed `sleep`
+- `until grep -qs listening ...` waits until `tcpdump` is capturing (`-s` hides the
+  "No such file" error while `/tmp/err` doesn't exist yet). A fixed `sleep`
   sometimes let curl connect first, and the capture missed the ClientHello.
 - `kill %1; wait` waits for `tcpdump` to finish writing the file before `tshark` reads it.
 - `--connect-to` keeps `localhost` as the hostname, so it matches the certificate SANs
