@@ -9,9 +9,9 @@ dbUser: "root"
 dbPassword: "root"
 dbPort: "3308"
 
-redisDb: "inventory"
+redisDB: 0
 redisHost: "localhost"
-redis-key: "message-relay"
+redisKey: "message-relay"
 redisPort: "6379"
 
 kafkaBrokers:
