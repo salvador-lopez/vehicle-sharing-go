@@ -2,4 +2,4 @@
 # docs/howto/https-dev-certificates.md#5-see-what-an-eavesdropper-sees
 FROM alpine:3.25
 
-RUN apk add --no-cache curl tcpdump tshark
+RUN apk add --no-cache curl socat tcpdump tshark

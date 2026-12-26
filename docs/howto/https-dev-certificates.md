@@ -74,49 +74,118 @@ with `devcerts` also needs clients to use the new `ca.crt`.
 
 ## 5. See what an eavesdropper sees
 
-Capturing on the Mac's loopback needs `sudo`. Instead, a container acts as the client and
-captures its own traffic, which crosses the Docker network to the host. Build its image
-(`alpine` with `curl`, `tcpdump` and `tshark`, see `tools/sniffer/Dockerfile`) once from
-the repository root:
+The sniffer container plays the attacker who can watch the network between a client and the
+API. Capturing on the Mac's loopback would need `sudo`; the container captures its own
+traffic to the host instead. Its image (`alpine` with `curl`, `socat`, `tcpdump` and
+`tshark`, see `tools/sniffer/Dockerfile`) is built from the repository root:
 
 ```bash
 make sniffer
 ```
 
-Start the API without `--secure` (`make run-rest-api-net-http`), then:
+### Start the sniffer
+
+From `app/inventory`, after `make dev-certs` (if `certs/ca.crt` is missing, Docker mounts an
+empty directory in its place):
 
 ```bash
-docker run --rm vehicle-sharing-go/sniffer sh -c '
-tcpdump -i eth0 -n -s0 -A "tcp port 8088" 2>/tmp/err &
-until grep -qs listening /tmp/err; do sleep 0.1; done
-curl -s -X POST http://host.docker.internal:8088/api/inventory/vehicles/cars \
-  -H "Content-Type: application/json" \
-  -d "{\"id\":\"9a3d6c2e-3f1b-4b6e-9d8a-0f2c1e5b7a41\",\"vin\":\"4Y1SL65848Z411439\",\"color\":\"Spectral Blue\"}"
-sleep 1; kill %1'
+docker run --rm -it --name sniffer -p 8089:8089 \
+  -v "$PWD/certs/ca.crt":/ca.crt:ro vehicle-sharing-go/sniffer
 ```
 
-The request, the VIN and the response are printed in clear. Restart the API with
-`--secure` and capture the same request over HTTPS:
+This opens a shell in the container: use it for the capture. Open a second shell in the
+same container for the client:
 
 ```bash
-docker run --rm -v "$PWD/certs/ca.crt":/ca.crt:ro vehicle-sharing-go/sniffer sh -c '
-tcpdump -i eth0 -n -s0 -w /tmp/c.pcap "tcp port 8088" 2>/tmp/err &
-until grep -qs listening /tmp/err; do sleep 0.1; done
-curl -s --cacert /ca.crt --connect-to localhost:8088:host.docker.internal:8088 \
+docker exec -it sniffer sh
+```
+
+`-p 8089:8089` is only needed to [capture Postman requests](#capture-requests-from-postman).
+
+### Over HTTP
+
+Start the API without `--secure` (`make run-rest-api-net-http`). In the capture shell,
+print every packet on port 8088 as text:
+
+```bash
+tcpdump -i eth0 -n -s0 -A 'tcp port 8088'
+```
+
+In the client shell:
+
+```bash
+curl -X POST http://host.docker.internal:8088/api/inventory/vehicles/cars \
+  -H 'Content-Type: application/json' \
+  -d '{"id":"9a3d6c2e-3f1b-4b6e-9d8a-0f2c1e5b7a41","vin":"4Y1SL65848Z411439","color":"Spectral Blue"}'
+```
+
+The request line, the headers, the VIN and the response appear in clear in the capture
+shell. Stop `tcpdump` with `Ctrl+C`.
+
+### Over HTTPS
+
+Restart the API with `--secure` (`make run-rest-api-net-http-secure`). In the capture
+shell, write the packets to a file so `tshark` can analyse them afterwards:
+
+```bash
+tcpdump -i eth0 -n -s0 -w /tmp/c.pcap 'tcp port 8088'
+```
+
+In the client shell, send the same request over HTTPS:
+
+```bash
+curl --cacert /ca.crt --connect-to localhost:8088:host.docker.internal:8088 \
   -X POST https://localhost:8088/api/inventory/vehicles/cars \
-  -H "Content-Type: application/json" \
-  -d "{\"id\":\"9a3d6c2e-3f1b-4b6e-9d8a-0f2c1e5b7a41\",\"vin\":\"4Y1SL65848Z411439\",\"color\":\"Spectral Blue\"}"
-sleep 1; kill %1; wait
-echo "VIN occurrences: $(grep -a -c 4Y1SL65848Z411439 /tmp/c.pcap)"
-tshark -r /tmp/c.pcap -d tcp.port==8088,tls -Y tls -T fields \
-  -e ip.src -e tls.handshake.type -e tls.handshake.extensions_server_name -e tls.record.length'
+  -H 'Content-Type: application/json' \
+  -d '{"id":"9a3d6c2e-3f1b-4b6e-9d8a-0f2c1e5b7a41","vin":"4Y1SL65848Z411439","color":"Spectral Blue"}'
 ```
 
-- `until grep -qs listening ...` waits until `tcpdump` is capturing (`-s` hides the
-  "No such file" error while `/tmp/err` doesn't exist yet). A fixed `sleep`
-  sometimes let curl connect first, and the capture missed the ClientHello.
-- `kill %1; wait` waits for `tcpdump` to finish writing the file before `tshark` reads it.
-- `--connect-to` keeps `localhost` as the hostname, so it matches the certificate SANs
-  while connecting to the host through Docker.
-- `-d tcp.port==8088,tls` tells `tshark` to decode port 8088 as TLS; by default it only
-  does so for well-known ports such as 443.
+`--connect-to` keeps `localhost` as the hostname, so it matches the certificate SANs, while
+connecting to the host through Docker.
+
+Stop `tcpdump` with `Ctrl+C` and inspect the capture:
+
+```bash
+tcpdump -n -A -r /tmp/c.pcap                    # raw bytes: no readable request
+grep -a -c 4Y1SL65848Z411439 /tmp/c.pcap        # VIN occurrences: 0
+tshark -r /tmp/c.pcap -d tcp.port==8088,tls -Y tls -T fields \
+  -e ip.src -e tls.handshake.type -e tls.handshake.extensions_server_name -e tls.record.length
+```
+
+Only the handshake is readable: the ClientHello (type `1`) with the SNI `localhost` and
+the ServerHello (type `2`). `-d tcp.port==8088,tls` tells `tshark` to decode port 8088 as
+TLS; by default it only does so for well-known ports such as 443.
+
+### Capture requests from Postman
+
+The container can't see requests that Postman (or any client) sends from the Mac to
+`localhost:8088`. Docker Desktop runs containers in a Linux VM, and that traffic stays on
+the Mac's loopback without entering the VM. `--network host` doesn't help either: it
+shares the VM's network, not the Mac's.
+
+Route the requests through the container instead. In the client shell, relay port 8089 to
+the API:
+
+```bash
+socat TCP-LISTEN:8089,fork,reuseaddr TCP:host.docker.internal:8088
+```
+
+```mermaid
+flowchart LR
+    Postman["Postman (Mac)"] -->|"localhost:8089"| Socat["socat (sniffer container)"]
+    Socat -->|"host.docker.internal:8088"| API["REST API (Mac)"]
+    Tcpdump["tcpdump"] -. "captures port 8088" .- Socat
+```
+
+Start a capture in the capture shell as in the previous sections, and send the requests
+from Postman to `http://localhost:8089/...` or `https://localhost:8089/...`.
+
+- `socat` copies raw TCP bytes and doesn't decrypt anything. The TLS session is still
+  between Postman and the API, so the capture shows what any router on the path would see.
+- For HTTPS, add `app/inventory/certs/ca.crt` in Postman under *Settings → Certificates →
+  CA Certificates*. The certificate is valid for the hostname `localhost`; the port doesn't
+  matter. Turning off SSL certificate verification also works, but then Postman would
+  accept an attacker's certificate too.
+- If Postman uses a proxy, make sure `localhost` bypasses it.
+- Without the container, Wireshark on the Mac can capture the loopback interface `lo0`
+  directly.
