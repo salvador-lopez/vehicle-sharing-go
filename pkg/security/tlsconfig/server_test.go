@@ -5,6 +5,7 @@ package tlsconfig_test
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"os"
 	"path/filepath"
 	"sync"
@@ -44,6 +45,25 @@ func TestNewServerFails(t *testing.T) {
 
 	require.ErrorIs(t, err, os.ErrNotExist)
 	require.EqualError(t, err, "loading server key pair: open "+certFile+": no such file or directory")
+}
+
+func TestServerReloadRejectsAnExpiredCertificate(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		current, certFile, keyFile := writeServerFiles(t)
+		srv, err := tlsconfig.NewServer(certFile, keyFile)
+		require.NoError(t, err)
+		renewServerFiles(t, certFile, keyFile)
+		time.Sleep(2 * time.Hour)
+
+		err = srv.Reload()
+
+		var invalid x509.CertificateInvalidError
+		require.ErrorAs(t, err, &invalid)
+		require.Equal(t, x509.Expired, invalid.Reason)
+		require.EqualError(t, err, "checking server certificate: x509: certificate has expired or is not yet valid: "+
+			"current time 2000-01-01T02:00:00Z is after 2000-01-01T01:00:00Z")
+		requireServes(t, srv, current)
+	})
 }
 
 func TestServerReloadOn(t *testing.T) {

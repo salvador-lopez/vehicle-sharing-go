@@ -315,6 +315,8 @@ Progress:
 - Add `step-ca` to compose; issue certs for every component (`rest-api`, `message-relay`,
   `domain-event-consumer`, `broker`, `mysql`, `redis`).
 - Automate renewal (`step ca renew --daemon`) and observe hot reload.
+- Reject on reload a certificate that doesn't chain to the expected step-ca root
+  (`tlsconfig` only checks expiry today, see ADR 0006).
 - **Learn:** why a CA replaces N×N pinning; short-lived certs as revocation strategy.
 
 ### Phase 4 — Client authentication on the REST API (hop 1): mTLS → JWT → both

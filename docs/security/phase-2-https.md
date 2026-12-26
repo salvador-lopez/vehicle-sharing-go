@@ -11,7 +11,7 @@ How to run it: [howto/https-dev-certificates.md](../howto/https-dev-certificates
 | PEM encoding | `pkg/security/pki` | `EncodeCertificatesPEM` (leaf first, then intermediates), `EncodePrivateKeyPEM` (PKCS#8) |
 | Dev certificates | `pkg/security/devcerts`, `app/inventory/cmd/devcerts`, `make dev-certs` | Root (365d) → intermediate (180d) → server (90d); writes `ca.crt`, `server.crt` (leaf + intermediate), `server.key` (0600) |
 | TLS server config | `pkg/security/tlsconfig` | `NewServer(certFile, keyFile)`: TLS 1.3 minimum, certificate served through `GetCertificate` |
-| Hot reload | `tlsconfig.Server.Reload`, `ReloadOn` | Swaps the certificate atomically; a failed reload keeps the current one |
+| Hot reload | `tlsconfig.Server.Reload`, `ReloadOn` | Swaps the certificate atomically; a failed reload (key mismatch, expired certificate) keeps the current one |
 | Graceful shutdown | `pkg/http/server.Run` | Shared by net/http, gin and goa |
 | HSTS | `pkg/http/middleware.HSTS` | `Strict-Transport-Security` only over TLS |
 | Wiring | `app/inventory/cmd/vehicle/rest-api/cmd/server.go` | `--secure`, `--tls-cert`, `--tls-key`, `--hsts-max-age`; `SIGHUP` reloads the certificate |
@@ -63,6 +63,10 @@ get plain `X25519`.
 - A half-renewal (only the certificate replaced) fails with "private key does not match
   public key" and keeps serving the previous certificate. Renewers should write both
   files with an atomic rename.
+- **The server doesn't verify its own chain.** Reloading a certificate from another root
+  succeeds; only clients that don't trust that root fail. Trust is decided by whoever
+  verifies. `Reload` only adds an expiry check, which needs no configuration; checking
+  the issuer is deferred to Phase 3 ([ADR 0006](../adr/0006-certificate-hot-reload-on-sighup.md)).
 
 ## Failure modes covered by tests
 
@@ -76,6 +80,7 @@ Integration tests in `pkg/security/test/integration/tlsconfig` run real handshak
 | Hostname not in the SANs | `x509.HostnameError` |
 | Client only supports TLS 1.2 | `remote error: tls: protocol version not supported` |
 | Reload with only the certificate renewed | Keeps the current certificate |
+| Reload with an expired certificate | `x509.CertificateInvalidError` (`Expired`), keeps the current certificate |
 
 ## Still to do
 

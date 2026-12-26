@@ -66,7 +66,9 @@ kill -HUP <rest-api pid>
 ```
 
 The log shows `reloaded TLS certificate`, or `keeping the current TLS certificate: ...`
-if the new files are invalid (e.g. only the certificate was replaced). Check the served
+if the new files are invalid (e.g. only the certificate was replaced, or it has expired).
+The server doesn't check who issued the new certificate: one from another root reloads
+fine, and only clients that don't trust that root fail. Check the served
 serial:
 
 ```bash

@@ -3,9 +3,11 @@ package tlsconfig
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"fmt"
 	"os"
 	"sync/atomic"
+	"time"
 )
 
 // Server holds the TLS configuration of a server whose certificate is loaded from PEM
@@ -34,14 +36,31 @@ func (s *Server) Config() *tls.Config {
 
 // Reload loads the certificate and key files again so that new handshakes use them.
 // Established connections keep the certificate they negotiated. On error the current
-// certificate is kept, e.g. when a renewer has replaced only one of the files.
+// certificate is kept, e.g. when a renewer has replaced only one of the files or the new
+// certificate has already expired.
 func (s *Server) Reload() error {
 	cert, err := tls.LoadX509KeyPair(s.certFile, s.keyFile)
 	if err != nil {
 		return fmt.Errorf("loading server key pair: %w", err)
 	}
+	if err := checkNotExpired(cert.Leaf); err != nil {
+		return fmt.Errorf("checking server certificate: %w", err)
+	}
 	s.cert.Store(&cert)
 	return nil
+}
+
+// checkNotExpired returns the same error a client would get for an expired certificate.
+func checkNotExpired(leaf *x509.Certificate) error {
+	now := time.Now()
+	if !now.After(leaf.NotAfter) {
+		return nil
+	}
+	return x509.CertificateInvalidError{
+		Cert:   leaf,
+		Reason: x509.Expired,
+		Detail: fmt.Sprintf("current time %s is after %s", now.UTC().Format(time.RFC3339), leaf.NotAfter.UTC().Format(time.RFC3339)),
+	}
 }
 
 // getCertificate is called on every handshake, so it always returns the last loaded certificate.
