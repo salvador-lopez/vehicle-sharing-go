@@ -306,7 +306,7 @@ Progress:
 - [x] Graceful shutdown shared by the three libraries (`pkg/http/server.Run`)
 - [x] HSTS middleware (`--hsts-max-age`, default 5m)
 - [x] Certificate hot reload (`Server.Reload`, `Server.ReloadOn`, `SIGHUP` in the rest-api)
-- [ ] Attack demo with `tcpdump` recorded in the phase notes
+- [x] Attack demo with `tcpdump` recorded in the phase notes
 - [ ] Inspect real public certificates; `x509.SystemCertPool()` vs custom `CertPool`
 - [ ] Compare self-signed vs `mkcert` vs step-ca issued certificates
 - [ ] Optional: Pebble ACME flow

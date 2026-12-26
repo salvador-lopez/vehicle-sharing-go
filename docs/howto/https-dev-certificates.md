@@ -71,3 +71,39 @@ openssl s_client -connect localhost:8088 -CAfile certs/ca.crt </dev/null 2>/dev/
 
 `devcerts` doesn't keep the CA key, so it can't renew under the same root: a renewal
 with `devcerts` also needs clients to use the new `ca.crt`.
+
+## 5. See what an eavesdropper sees
+
+Capturing on the Mac's loopback needs `sudo`. Instead, a `nicolaka/netshoot` container
+acts as the client and captures its own traffic, which crosses the Docker network to the
+host. Start the API without `--secure` (`make run-rest-api-net-http`), then:
+
+```bash
+docker run --rm nicolaka/netshoot:v0.13 sh -c '
+tcpdump -i eth0 -n -s0 -A "tcp port 8088" & sleep 1
+curl -s -X POST http://host.docker.internal:8088/api/inventory/vehicles/cars \
+  -H "Content-Type: application/json" \
+  -d "{\"id\":\"9a3d6c2e-3f1b-4b6e-9d8a-0f2c1e5b7a41\",\"vin\":\"4Y1SL65848Z411439\",\"color\":\"Spectral Blue\"}"
+sleep 1; kill %1'
+```
+
+The request, the VIN and the response are printed in clear. Restart the API with
+`--secure` and capture the same request over HTTPS:
+
+```bash
+docker run --rm -v "$PWD/certs/ca.crt":/ca.crt:ro nicolaka/netshoot:v0.13 sh -c '
+tcpdump -i eth0 -n -s0 -w /tmp/c.pcap "tcp port 8088" 2>/dev/null & sleep 1
+curl -s --cacert /ca.crt --connect-to localhost:8088:host.docker.internal:8088 \
+  -X POST https://localhost:8088/api/inventory/vehicles/cars \
+  -H "Content-Type: application/json" \
+  -d "{\"id\":\"9a3d6c2e-3f1b-4b6e-9d8a-0f2c1e5b7a41\",\"vin\":\"4Y1SL65848Z411439\",\"color\":\"Spectral Blue\"}"
+sleep 1; kill %1; sleep 1
+echo "VIN occurrences: $(grep -a -c 4Y1SL65848Z411439 /tmp/c.pcap)"
+tshark -r /tmp/c.pcap -d tcp.port==8088,tls -Y tls -T fields \
+  -e ip.src -e tls.handshake.type -e tls.handshake.extensions_server_name -e tls.record.length'
+```
+
+- `--connect-to` keeps `localhost` as the hostname, so it matches the certificate SANs
+  while connecting to the host through Docker.
+- `-d tcp.port==8088,tls` tells `tshark` to decode port 8088 as TLS; by default it only
+  does so for well-known ports such as 443.

@@ -16,8 +16,29 @@ How to run it: [howto/https-dev-certificates.md](../howto/https-dev-certificates
 | HSTS | `pkg/http/middleware.HSTS` | `Strict-Transport-Security` only over TLS |
 | Wiring | `app/inventory/cmd/vehicle/rest-api/cmd/server.go` | `--secure`, `--tls-cert`, `--tls-key`, `--hsts-max-age`; `SIGHUP` reloads the certificate |
 
-## What we learned
+## Attack demo: what an eavesdropper sees
 
+We captured the same `POST /cars` from a client container (`nicolaka/netshoot`, see the
+[how-to](../howto/https-dev-certificates.md#5-see-what-an-eavesdropper-sees)), first over
+HTTP, then with `--secure`.
+
+| What | HTTP | HTTPS (TLS 1.3) |
+|------|------|-----------------|
+| Request line, headers, JSON body (VIN) | Readable | Encrypted |
+| Response (`409 Conflict`, error message) | Readable | Encrypted |
+| Server certificate chain | — | Encrypted (sent in clear in TLS 1.2) |
+| Hostname | `Host` header | SNI `localhost` in the ClientHello |
+| IPs, ports, timing, record sizes | Visible | Visible |
+
+On the HTTPS capture, `grep` finds the VIN zero times. `tshark` shows a ClientHello with
+SNI `localhost` and a ServerHello choosing TLS 1.3 (`0x0304`) with
+`TLS_AES_128_GCM_SHA256` (`0x1301`). Everything after that is encrypted records: the
+~950-byte one is the leaf plus intermediate certificate.
+
+
+- **TLS hides content, not metadata.** An eavesdropper still learns who talks to whom,
+  when, how much, and the hostname in the SNI. Hiding the SNI needs Encrypted Client
+  Hello (ECH); record sizes can still hint at which endpoint was called.
 - **Only the chain is sent, never the root.** The server sends leaf + intermediates; the
   root is distributed out of band and is what the client trusts (`curl --cacert ca.crt`).
   A server that forgets its intermediate fails with `x509.UnknownAuthorityError`, the
@@ -54,5 +75,5 @@ Integration tests in `pkg/security/test/integration/tlsconfig` run real handshak
 ## Still to do
 
 See the progress checklist in the [plan](plan.md#phase-2--https-for-the-rest-api-hop-1-server-auth):
-`tcpdump` attack demo, public certificate inspection, `SystemCertPool` vs custom pool,
-self-signed vs mkcert vs step-ca.
+public certificate inspection, `SystemCertPool` vs custom pool, self-signed vs mkcert vs
+step-ca.
