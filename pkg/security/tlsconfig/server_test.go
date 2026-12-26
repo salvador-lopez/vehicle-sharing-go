@@ -120,10 +120,7 @@ func requireServes(t *testing.T, srv *tlsconfig.Server, leaf *pki.Leaf) {
 
 func writeServerFiles(t *testing.T) (server *pki.Leaf, certFile, keyFile string) {
 	t.Helper()
-	root, err := pki.NewRootCA("Root CA", 2*time.Hour)
-	require.NoError(t, err)
-	server, err = root.NewServerCert("inventory-api", []string{"inventory-api.vehicle-sharing.local"}, time.Hour)
-	require.NoError(t, err)
+	server = newServerCert(t, newRootCA(t, "Root CA"))
 	key, err := pki.EncodePrivateKeyPEM(server.Signer)
 	require.NoError(t, err)
 

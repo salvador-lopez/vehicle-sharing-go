@@ -196,3 +196,24 @@ from Postman to `http://localhost:8089/...` or `https://localhost:8089/...`.
 - If Postman uses a proxy, make sure `localhost` bypasses it.
 - Without the container, Wireshark on the Mac can capture the loopback interface `lo0`
   directly.
+
+## 6. Compare with a public certificate
+
+```bash
+openssl s_client -connect github.com:443 -servername github.com -showcerts </dev/null
+```
+
+The `Certificate chain` section lists each certificate's subject (`s:`), issuer (`i:`), key
+(`a:`) and validity (`v:`); `Verify return code: 0 (ok)` means the OS trust store has the
+root. Inspect the leaf's extensions:
+
+```bash
+openssl s_client -connect github.com:443 -servername github.com </dev/null 2>/dev/null \
+  | openssl x509 -noout -subject -issuer -dates \
+    -ext subjectAltName,authorityInfoAccess,ct_precert_scts,certificatePolicies
+```
+
+Compare them with ours (`openssl x509 -in certs/server.crt -noout -text`). To find the
+certificate in the Certificate Transparency logs, search for its SHA-256 fingerprint
+(`openssl x509 -noout -fingerprint -sha256`, without the colons) on
+`https://crt.sh/?sha256=<fingerprint>`.

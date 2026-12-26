@@ -11,6 +11,7 @@ How to run it: [howto/https-dev-certificates.md](../howto/https-dev-certificates
 | PEM encoding | `pkg/security/pki` | `EncodeCertificatesPEM` (leaf first, then intermediates), `EncodePrivateKeyPEM` (PKCS#8) |
 | Dev certificates | `pkg/security/devcerts`, `app/inventory/cmd/devcerts`, `make dev-certs` | Root (365d) → intermediate (180d) → server (90d); writes `ca.crt`, `server.crt` (leaf + intermediate), `server.key` (0600) |
 | TLS server config | `pkg/security/tlsconfig` | `NewServer(certFile, keyFile)`: TLS 1.3 minimum, certificate served through `GetCertificate` |
+| TLS client config | `tlsconfig.NewClient(caFile)` | TLS 1.3 minimum; system roots without `caFile`, only the private root with it ([ADR 0015](../adr/0015-private-root-replaces-system-roots.md)) |
 | Hot reload | `tlsconfig.Server.Reload`, `ReloadOn` | Swaps the certificate atomically; a failed reload (key mismatch, expired certificate) keeps the current one |
 | Graceful shutdown | `pkg/http/server.Run` | Shared by net/http, gin and goa |
 | HSTS | `pkg/http/middleware.HSTS` | `Strict-Transport-Security` only over TLS |
@@ -82,8 +83,45 @@ Integration tests in `pkg/security/test/integration/tlsconfig` run real handshak
 | Reload with only the certificate renewed | Keeps the current certificate |
 | Reload with an expired certificate | `x509.CertificateInvalidError` (`Expired`), keeps the current certificate |
 
+## A public certificate compared with ours
+
+`openssl s_client -connect github.com:443 -showcerts` (December 2026, see the
+[how-to](../howto/https-dev-certificates.md#6-compare-with-a-public-certificate)):
+
+| | github.com | Our dev certificate |
+|---|---|---|
+| Chain sent | Leaf → Sectigo DV E36 → Sectigo Root E46 cross-signed by USERTrust | Leaf → intermediate |
+| Trusted because | Sectigo Root E46 ships with the OS | `--cacert certs/ca.crt` |
+| Leaf validity | ~90 days | 90 days |
+| Key | ECDSA P-256 | ECDSA P-256 |
+| Certificate Transparency | 2 SCTs embedded | None |
+| Revocation | OCSP URL in AIA, no stapled response | None |
+| Issuer download (AIA) | URL of the intermediate | None |
+| Policy | `2.23.140.1.2.1` (domain validated) | None |
+
+- **Cross-signing:** the server also sends Root E46 signed by the older USERTrust root, for
+  clients that don't have E46 yet. OpenSSL and Go stop at E46 because it's already trusted.
+- **Certificate Transparency:** a public CA must log every certificate before issuing it,
+  and browsers require the SCTs. Anyone can search the logs (crt.sh) for certificates
+  issued for their domains. A private CA has no such requirement.
+- **OCSP stapling:** not sent. Public CAs are moving from OCSP to CRLs and short lifetimes,
+  the same direction as our short-lived certificates in Phase 3.
+
+### System roots vs our root
+
+`tlsconfig.NewClient` and the integration test `TestNewClientTrust` (a saved github.com
+chain, verified at a fixed date):
+
+| Client trusts | github.com chain | Our chain |
+|---------------|------------------|-----------|
+| System roots (`NewClient("")`) | Accepted | Rejected |
+| Our root (`NewClient("ca.crt")`) | Rejected | Accepted |
+
+The crypto is the same in both chains; only *who ships the root* changes. With the system
+roots, Go on macOS delegates verification to the OS, which reports "certificate is not
+trusted" instead of `x509.UnknownAuthorityError`.
+
 ## Still to do
 
 See the progress checklist in the [plan](plan.md#phase-2--https-for-the-rest-api-hop-1-server-auth):
-public certificate inspection, `SystemCertPool` vs custom pool, self-signed vs mkcert vs
-step-ca.
+self-signed vs mkcert vs step-ca.

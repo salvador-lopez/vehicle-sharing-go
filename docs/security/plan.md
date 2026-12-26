@@ -221,7 +221,7 @@ Existing packages are marked with ✅; the rest are planned.
 pkg/security/
   pki/           # ✅ issue root/intermediate CAs and server/client leaves; PEM encoding
   devcerts/      # ✅ write a dev root + server chain + key to disk (used by inventory-devcerts)
-  tlsconfig/     # ✅ server *tls.Config from PEM files, TLS 1.3, hot reload
+  tlsconfig/     # ✅ server and client *tls.Config from PEM files, TLS 1.3, hot reload
                  #    planned: client/mTLS configs, CertPool helpers
   signing/       # Signer / Verifier interfaces (Ed25519/ECDSA, x509-chain-aware verifier)
     jose/        #   JWS implementation
@@ -307,7 +307,7 @@ Progress:
 - [x] HSTS middleware (`--hsts-max-age`, default 5m)
 - [x] Certificate hot reload (`Server.Reload`, `Server.ReloadOn`, `SIGHUP` in the rest-api)
 - [x] Attack demo with `tcpdump` recorded in the phase notes
-- [ ] Inspect real public certificates; `x509.SystemCertPool()` vs custom `CertPool`
+- [x] Inspect real public certificates; `x509.SystemCertPool()` vs custom `CertPool` (`tlsconfig.NewClient`)
 - [ ] Compare self-signed vs `mkcert` vs step-ca issued certificates
 - [ ] Optional: Pebble ACME flow
 
