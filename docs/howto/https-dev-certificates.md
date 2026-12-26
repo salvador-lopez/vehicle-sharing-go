@@ -44,6 +44,11 @@ curl --cacert certs/ca.crt -i https://localhost:8088/api/inventory/vehicles/cars
 - The response includes `Strict-Transport-Security: max-age=300` (change it with
   `--hsts-max-age`). Browsers apply it to **every port** of `localhost`, so keep it short.
 - `curl --tls-max 1.2 ...` fails: the server requires TLS 1.3.
+- The server logs every handshake that doesn't complete. `http: TLS handshake error ...
+  EOF` means the client closed a connection before TLS started. Postman and browsers do
+  this with connections they open in advance and then don't use, so it's harmless if
+  the request itself succeeds (`curl` doesn't trigger it). `remote error: tls: unknown
+  certificate authority` means the client doesn't trust `ca.crt`.
 
 Inspect what the server sends:
 
