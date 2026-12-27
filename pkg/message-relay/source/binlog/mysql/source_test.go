@@ -5,12 +5,14 @@ package mysql_test
 import (
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/go-mysql-org/go-mysql/canal"
 	"github.com/go-mysql-org/go-mysql/mysql"
 	"github.com/go-mysql-org/go-mysql/replication"
 	"github.com/golang/mock/gomock"
+	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
 	binlogmysql "vehicle-sharing-go/pkg/message-relay/source/binlog/mysql"
@@ -150,21 +152,31 @@ func (s *mySQLSourceSuite) TestRunUpdatesLastPositionFromPositionChan() {
 
 // --- ticker checkpoint error ---
 
+// Runs in a synctest bubble: the ticker uses fake time, and if Run never returns (e.g. the
+// error is ignored and the next tick hits an unexpected SetLastPosition call), the test
+// fails at once with a deadlock instead of hanging. Every double the bubble blocks on is
+// created inside it, so synctest sees the goroutines as durably blocked.
 func (s *mySQLSourceSuite) TestRunReturnsCheckpointErrorOnTick() {
-	canClose := make(chan struct{})
-	checkpointErr := errors.New("checkpoint failed")
+	synctest.Test(s.T(), func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		mockCanal := mock.NewMockCanal(ctrl)
+		mockStateHandler := mock.NewMockStateHandler(ctrl)
+		handler, posCh := newStubEventHandler()
+		canClose := make(chan struct{})
+		checkpointErr := errors.New("checkpoint failed")
 
-	s.mockCanal.EXPECT().SetEventHandler(s.handler)
-	s.mockStateHandler.EXPECT().GetLastPosition(gomock.Any()).Return(mysql.Position{}, nil)
-	s.mockCanal.EXPECT().RunFrom(mysql.Position{}).DoAndReturn(func(mysql.Position) error {
-		<-canClose
-		return nil
+		mockCanal.EXPECT().SetEventHandler(handler)
+		mockStateHandler.EXPECT().GetLastPosition(gomock.Any()).Return(mysql.Position{}, nil)
+		mockCanal.EXPECT().RunFrom(mysql.Position{}).DoAndReturn(func(mysql.Position) error {
+			<-canClose
+			return nil
+		})
+		// When Actor 2 returns an error, okrun calls canal.Close() as the Actor 1 interrupt.
+		// That interrupt must unblock RunFrom so the goroutine can exit cleanly.
+		mockCanal.EXPECT().Close().DoAndReturn(func() { close(canClose) })
+		mockStateHandler.EXPECT().SetLastPosition(gomock.Any(), mysql.Position{}).Return(checkpointErr)
+
+		sut := binlogmysql.NewSource(mockCanal, handler, posCh, mockStateHandler, time.Second)
+		require.ErrorIs(t, sut.Run(), checkpointErr)
 	})
-	// When Actor 2 returns an error, okrun calls canal.Close() as the Actor 1 interrupt.
-	// That interrupt must unblock RunFrom so the goroutine can exit cleanly.
-	s.mockCanal.EXPECT().Close().DoAndReturn(func() { close(canClose) })
-	s.mockStateHandler.EXPECT().SetLastPosition(gomock.Any(), mysql.Position{}).Return(checkpointErr)
-
-	sut := binlogmysql.NewSource(s.mockCanal, s.handler, s.posCh, s.mockStateHandler, 5*time.Millisecond)
-	s.ErrorIs(sut.Run(), checkpointErr)
 }

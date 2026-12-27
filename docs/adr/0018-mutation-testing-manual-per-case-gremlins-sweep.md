@@ -61,10 +61,14 @@ original go-mutesting is archived.
 - A whole-module sweep takes about a minute per tag. Without the exclusions, 199 of the
   218 `app/inventory` mutants were `NOT COVERED` noise (goa generated code, cobra glue,
   integration-only packages).
-- Open follow-ups from the first full sweeps (the `LIVED` mutant in `pkg/cmd/root.go`,
-  the "Using config file" message, is fixed):
-  - `RUN TIMED OUT`: `pkg/message-relay/source/binlog/mysql/source.go` (three mutants,
-    unit and integration).
+- Open follow-ups from the first full sweeps. Two findings are fixed: the `LIVED`
+  mutant in `pkg/cmd/root.go` (the "Using config file" message), and the three
+  `RUN TIMED OUT` mutants in `pkg/message-relay/source/binlog/mysql/source.go`. For the
+  latter, the checkpoint-error unit test now runs in `testing/synctest`, and the
+  integration test fails as soon as `Run` returns before streaming.
+  - Accepted in the integration sweep of `source.go`: the checkpoint-error branches
+    (`:94` `NOT COVERED`, `:123` `LIVED`). The in-memory state handler never fails, and
+    the unit sweep kills both.
   - `NOT COVERED` by unit tests in `app/inventory`: `cmd/vehicle/message-relay/relay`
     (`EventHandler`, `EventMapper`, 16 mutants), `cmd/vehicle/message-relay/dispatcher/kafka`
     (3) and `internal/vehicle/domain/vin.go` (1).

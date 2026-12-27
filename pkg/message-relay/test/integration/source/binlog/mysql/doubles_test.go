@@ -47,13 +47,17 @@ func (h *inMemoryStateHandler) lastPosition() mysql.Position {
 // relay.NewEventHandler wires production event handling.
 type capturingEventHandler struct {
 	canal.DummyEventHandler
-	rows  chan *canal.RowsEvent
-	posCh chan mysql.Position
+	rows    chan *canal.RowsEvent
+	posCh   chan mysql.Position
+	runDone <-chan struct{}
 }
 
-func newCapturingEventHandler() (*capturingEventHandler, <-chan mysql.Position) {
+// newCapturingEventHandler takes the channel closed when Source.Run returns:
+// canal.Close reports a final position through OnPosSynced, and once Run has
+// returned nobody reads positions, so the send must not block forever.
+func newCapturingEventHandler(runDone <-chan struct{}) (*capturingEventHandler, <-chan mysql.Position) {
 	posCh := make(chan mysql.Position)
-	return &capturingEventHandler{rows: make(chan *canal.RowsEvent, 10), posCh: posCh}, posCh
+	return &capturingEventHandler{rows: make(chan *canal.RowsEvent, 10), posCh: posCh, runDone: runDone}, posCh
 }
 
 func (h *capturingEventHandler) OnRow(e *canal.RowsEvent) error {
@@ -62,6 +66,9 @@ func (h *capturingEventHandler) OnRow(e *canal.RowsEvent) error {
 }
 
 func (h *capturingEventHandler) OnPosSynced(_ *replication.EventHeader, pos mysql.Position, _ mysql.GTIDSet, _ bool) error {
-	h.posCh <- pos
+	select {
+	case h.posCh <- pos:
+	case <-h.runDone:
+	}
 	return nil
 }

@@ -66,13 +66,13 @@ func (s *sourceIntegrationSuite) startSource() {
 	s.Require().NoError(err)
 
 	s.stateHandler = newInMemoryStateHandler(masterPos)
-	handler, posCh := newCapturingEventHandler()
+	s.runErr = make(chan error, 1)
+	s.runDone = make(chan struct{})
+	handler, posCh := newCapturingEventHandler(s.runDone)
 	s.handler = handler
 
 	s.sut = binlogmysql.NewSource(c, handler, posCh, s.stateHandler, 50*time.Millisecond)
 
-	s.runErr = make(chan error, 1)
-	s.runDone = make(chan struct{})
 	go func() {
 		s.runErr <- s.sut.Run()
 		close(s.runDone)
@@ -95,6 +95,9 @@ func (s *sourceIntegrationSuite) TestRunStreamsInsertedRowFromRealMySQLBinlog() 
 		s.Require().Len(row.Rows, 1)
 		s.Equal(int32(1), row.Rows[0][0])
 		s.Equal("hello-binlog", row.Rows[0][1])
+	case err := <-s.runErr:
+		// Run must keep streaming until the source is closed in TearDownTest.
+		s.FailNow(fmt.Sprintf("Run returned before streaming the inserted row: %v", err))
 	case <-time.After(10 * time.Second):
 		s.Fail("timed out waiting for the inserted row to be streamed from the binlog")
 	}
