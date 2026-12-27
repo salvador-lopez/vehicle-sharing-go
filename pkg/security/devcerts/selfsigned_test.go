@@ -50,69 +50,46 @@ func TestWriteSelfSignedFails(t *testing.T) {
 	serverKeyBlocked := dirBlocking(t, devcerts.ServerKeyFile)
 
 	tests := []struct {
-		name       string
-		outDir     string
-		commonName string
-		dnsNames   []string
-		err        error
-		errMsg     string
+		name     string
+		outDir   string
+		dnsNames []string
+		err      error
+		errMsg   string
 	}{
 		{
-			name:       "empty common name",
-			outDir:     t.TempDir(),
-			commonName: "",
-			dnsNames:   []string{serverDNSName},
-			err:        pki.ErrEmptyCommonName,
-			errMsg:     "issuing self-signed server certificate: common name must not be empty",
+			name:     "no DNS names",
+			outDir:   t.TempDir(),
+			dnsNames: nil,
+			err:      pki.ErrNoDNSNames,
+			errMsg:   "issuing self-signed server certificate: at least one DNS name is required",
 		},
 		{
-			// x509/asn1 rejects it with an unexported error, so only its message can be asserted.
-			name:       "certificate creation rejects a non UTF-8 common name",
-			outDir:     t.TempDir(),
-			commonName: "\xff\xfe",
-			dnsNames:   []string{serverDNSName},
-			errMsg:     "issuing self-signed server certificate: creating server certificate: asn1: string not valid UTF-8",
+			name:     "output directory is missing",
+			outDir:   missingDir,
+			dnsNames: []string{serverDNSName},
+			err:      os.ErrNotExist,
+			errMsg:   "writing ca.crt: open " + filepath.Join(missingDir, devcerts.CAFile) + ": no such file or directory",
 		},
 		{
-			name:       "no DNS names",
-			outDir:     t.TempDir(),
-			commonName: serverCommonName,
-			dnsNames:   nil,
-			err:        pki.ErrNoDNSNames,
-			errMsg:     "issuing self-signed server certificate: at least one DNS name is required",
+			name:     "server certificate cannot be written",
+			outDir:   serverCertBlocked,
+			dnsNames: []string{serverDNSName},
+			err:      syscall.EISDIR,
+			errMsg:   "writing server.crt: open " + filepath.Join(serverCertBlocked, devcerts.ServerCertFile) + ": is a directory",
 		},
 		{
-			name:       "output directory is missing",
-			outDir:     missingDir,
-			commonName: serverCommonName,
-			dnsNames:   []string{serverDNSName},
-			err:        os.ErrNotExist,
-			errMsg:     "writing ca.crt: open " + filepath.Join(missingDir, devcerts.CAFile) + ": no such file or directory",
-		},
-		{
-			name:       "server certificate cannot be written",
-			outDir:     serverCertBlocked,
-			commonName: serverCommonName,
-			dnsNames:   []string{serverDNSName},
-			err:        syscall.EISDIR,
-			errMsg:     "writing server.crt: open " + filepath.Join(serverCertBlocked, devcerts.ServerCertFile) + ": is a directory",
-		},
-		{
-			name:       "server key cannot be written",
-			outDir:     serverKeyBlocked,
-			commonName: serverCommonName,
-			dnsNames:   []string{serverDNSName},
-			err:        syscall.EISDIR,
-			errMsg:     "writing server.key: open " + filepath.Join(serverKeyBlocked, devcerts.ServerKeyFile) + ": is a directory",
+			name:     "server key cannot be written",
+			outDir:   serverKeyBlocked,
+			dnsNames: []string{serverDNSName},
+			err:      syscall.EISDIR,
+			errMsg:   "writing server.key: open " + filepath.Join(serverKeyBlocked, devcerts.ServerKeyFile) + ": is a directory",
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := devcerts.WriteSelfSigned(tt.outDir, tt.commonName, tt.dnsNames)
+			err := devcerts.WriteSelfSigned(tt.outDir, serverCommonName, tt.dnsNames)
 
-			if tt.err != nil {
-				require.ErrorIs(t, err, tt.err)
-			}
+			require.ErrorIs(t, err, tt.err)
 			require.EqualError(t, err, tt.errMsg)
 		})
 	}

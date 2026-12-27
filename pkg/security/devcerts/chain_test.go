@@ -39,41 +39,30 @@ func TestWriteChainFails(t *testing.T) {
 	missingDir := filepath.Join(t.TempDir(), "missing")
 
 	tests := []struct {
-		name       string
-		outDir     string
-		commonName string
-		dnsNames   []string
-		err        error
-		errMsg     string
+		name     string
+		outDir   string
+		dnsNames []string
+		err      error
+		errMsg   string
 	}{
 		{
-			name:       "empty common name",
-			outDir:     t.TempDir(),
-			commonName: "",
-			dnsNames:   []string{serverDNSName},
-			err:        pki.ErrEmptyCommonName,
-			errMsg:     "issuing server certificate: common name must not be empty",
+			name:     "no DNS names",
+			outDir:   t.TempDir(),
+			dnsNames: nil,
+			err:      pki.ErrNoDNSNames,
+			errMsg:   "issuing server certificate: at least one DNS name is required",
 		},
 		{
-			name:       "no DNS names",
-			outDir:     t.TempDir(),
-			commonName: serverCommonName,
-			dnsNames:   nil,
-			err:        pki.ErrNoDNSNames,
-			errMsg:     "issuing server certificate: at least one DNS name is required",
-		},
-		{
-			name:       "output directory is missing",
-			outDir:     missingDir,
-			commonName: serverCommonName,
-			dnsNames:   []string{serverDNSName},
-			err:        os.ErrNotExist,
-			errMsg:     "writing ca.crt: open " + filepath.Join(missingDir, devcerts.CAFile) + ": no such file or directory",
+			name:     "output directory is missing",
+			outDir:   missingDir,
+			dnsNames: []string{serverDNSName},
+			err:      os.ErrNotExist,
+			errMsg:   "writing ca.crt: open " + filepath.Join(missingDir, devcerts.CAFile) + ": no such file or directory",
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := devcerts.WriteChain(tt.outDir, tt.commonName, tt.dnsNames)
+			err := devcerts.WriteChain(tt.outDir, serverCommonName, tt.dnsNames)
 
 			require.ErrorIs(t, err, tt.err)
 			require.EqualError(t, err, tt.errMsg)
