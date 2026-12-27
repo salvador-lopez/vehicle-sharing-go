@@ -15,15 +15,10 @@ import (
 	"vehicle-sharing-go/pkg/security/pki"
 )
 
-const (
-	serverCommonName = "inventory-api"
-	serverDNSName    = "localhost"
-)
-
-func TestWrite(t *testing.T) {
+func TestWriteChain(t *testing.T) {
 	dir := t.TempDir()
 
-	err := devcerts.Write(dir, serverCommonName, []string{serverDNSName})
+	err := devcerts.WriteChain(dir, serverCommonName, []string{serverDNSName})
 
 	require.NoError(t, err)
 	serverCert, err := tls.LoadX509KeyPair(filepath.Join(dir, devcerts.ServerCertFile), filepath.Join(dir, devcerts.ServerKeyFile))
@@ -40,7 +35,7 @@ func TestWrite(t *testing.T) {
 	require.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 }
 
-func TestWriteFails(t *testing.T) {
+func TestWriteChainFails(t *testing.T) {
 	missingDir := filepath.Join(t.TempDir(), "missing")
 
 	tests := []struct {
@@ -67,19 +62,10 @@ func TestWriteFails(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := devcerts.Write(tt.outDir, serverCommonName, tt.dnsNames)
+			err := devcerts.WriteChain(tt.outDir, serverCommonName, tt.dnsNames)
 
 			require.ErrorIs(t, err, tt.err)
 			require.EqualError(t, err, tt.errMsg)
 		})
 	}
-}
-
-func certPool(t *testing.T, file string) *x509.CertPool {
-	t.Helper()
-	data, err := os.ReadFile(file)
-	require.NoError(t, err)
-	pool := x509.NewCertPool()
-	require.True(t, pool.AppendCertsFromPEM(data))
-	return pool
 }

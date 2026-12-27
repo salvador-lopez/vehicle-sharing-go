@@ -135,7 +135,7 @@ app/{context}/cmd/{name}/
 
 ### Testing
 - Commands are thin glue: parse flags/config, build dependencies, call a library. They are not unit tested.
-- All logic (parsing, validation, generation) lives in a library package and follows the TDD workflow above (e.g. `devcerts.ParseDNSNames`, `devcerts.Write`).
+- All logic (parsing, validation, generation) lives in a library package and follows the TDD workflow above (e.g. `devcerts.ParseDNSNames`, `devcerts.WriteChain`).
 - Verify commands manually (run them, check exit codes and output) and report how they were verified.
 
 ---

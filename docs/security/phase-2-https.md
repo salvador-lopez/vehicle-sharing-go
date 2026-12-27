@@ -20,7 +20,7 @@ How to run it: [howto/https-dev-certificates.md](../howto/https-dev-certificates
 
 ### What `pki` and `devcerts` build: a private PKI, not a self-signed certificate
 
-`devcerts.Write` uses `pki` to build a small private PKI in memory, in one shot:
+`devcerts.WriteChain` uses `pki` to build a small private PKI in memory, in one shot:
 
 ```mermaid
 flowchart LR

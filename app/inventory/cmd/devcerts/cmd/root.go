@@ -19,7 +19,7 @@ var rootCmd = &cobra.Command{
 	Short:        "Write a development CA and server certificate chain for the inventory services.",
 	SilenceUsage: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		return devcerts.Write(outDir, commonName, devcerts.ParseDNSNames(dnsNames))
+		return devcerts.WriteChain(outDir, commonName, devcerts.ParseDNSNames(dnsNames))
 	},
 }
 

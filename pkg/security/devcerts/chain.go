@@ -2,17 +2,9 @@ package devcerts
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"time"
 
 	"vehicle-sharing-go/pkg/security/pki"
-)
-
-const (
-	CAFile         = "ca.crt"
-	ServerCertFile = "server.crt"
-	ServerKeyFile  = "server.key"
 )
 
 const (
@@ -25,7 +17,10 @@ const (
 	serverValidity       = 90 * day
 )
 
-func Write(outDir, commonName string, dnsNames []string) error {
+// WriteChain issues a root CA, an intermediate CA and a server certificate for dnsNames,
+// and writes the root as the certificate clients trust and the server certificate with
+// its intermediate. The CA keys are discarded.
+func WriteChain(outDir, commonName string, dnsNames []string) error {
 	root, err := pki.NewRootCA(rootCommonName, rootValidity)
 	if err != nil {
 		return fmt.Errorf("issuing root CA: %w", err)
@@ -38,24 +33,5 @@ func Write(outDir, commonName string, dnsNames []string) error {
 	if err != nil {
 		return fmt.Errorf("issuing server certificate: %w", err)
 	}
-	key, err := pki.EncodePrivateKeyPEM(server.Signer)
-	if err != nil {
-		return fmt.Errorf("encoding server key: %w", err)
-	}
-
-	files := []struct {
-		name string
-		data []byte
-		perm os.FileMode
-	}{
-		{CAFile, pki.EncodeCertificatesPEM(root.Certificate), 0o644},
-		{ServerCertFile, pki.EncodeCertificatesPEM(server.Certificate, intermediate.Certificate), 0o644},
-		{ServerKeyFile, key, 0o600},
-	}
-	for _, f := range files {
-		if err := os.WriteFile(filepath.Join(outDir, f.name), f.data, f.perm); err != nil {
-			return fmt.Errorf("writing %s: %w", f.name, err)
-		}
-	}
-	return nil
+	return writeFiles(outDir, root.Certificate, server, intermediate.Certificate)
 }
