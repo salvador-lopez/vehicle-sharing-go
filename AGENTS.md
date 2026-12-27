@@ -6,13 +6,19 @@ All development **must** follow a strict Red → Green → Refactor cycle. Never
 
 ### Steps (in order, no skipping)
 
-1. **Red** — Write a failing test that captures the intended behaviour. Run the tests and confirm the new test fails (and only the new test fails). **Stop and ask the user to review the failing test before proceeding.**
+1. **Red** — Write **one** failing test that captures the intended behaviour (see [One test per Red step](#one-test-per-red-step)). Run the tests and confirm the new test fails (and only the new test fails). **Stop and ask the user to review the failing test before proceeding.**
 
 2. **Green** — Write the *minimum* code required to make the failing test pass. No gold-plating. Run the tests and confirm all tests are green. **Stop and ask the user to review the implementation before proceeding.**
 
 3. **Refactor** — Clean up both the production code and the test code (remove duplication, improve naming, simplify logic). Tests must remain green throughout. **Stop and ask the user to review the refactored code before considering the task done.**
 
 > At every stage, wait for explicit user approval before moving to the next step.
+
+### One test per Red step
+
+- Each cycle adds exactly **one** new test function (or one new case in an existing table-driven test). Never write several tests, or a whole table of cases, in one Red step.
+- Pick the next test so that it fails for a reason the current production code doesn't cover yet. A test that would pass as soon as it's written doesn't belong in a Red step.
+- Behaviour that the shared code already provides (e.g. validation reused by a new function) is not added as extra Red steps. If a regression test for it is wanted, propose it to the user after the Green step and add it only with their approval.
 
 ### Never write code that no test requires
 
