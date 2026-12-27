@@ -7,6 +7,7 @@ import (
 	"crypto/x509"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -37,6 +38,7 @@ func TestWriteChain(t *testing.T) {
 
 func TestWriteChainFails(t *testing.T) {
 	missingDir := filepath.Join(t.TempDir(), "missing")
+	serverCertBlocked := dirBlocking(t, devcerts.ServerCertFile)
 
 	tests := []struct {
 		name     string
@@ -58,6 +60,13 @@ func TestWriteChainFails(t *testing.T) {
 			dnsNames: []string{serverDNSName},
 			err:      os.ErrNotExist,
 			errMsg:   "writing ca.crt: open " + filepath.Join(missingDir, devcerts.CAFile) + ": no such file or directory",
+		},
+		{
+			name:     "server certificate cannot be written",
+			outDir:   serverCertBlocked,
+			dnsNames: []string{serverDNSName},
+			err:      syscall.EISDIR,
+			errMsg:   "writing server.crt: open " + filepath.Join(serverCertBlocked, devcerts.ServerCertFile) + ": is a directory",
 		},
 	}
 	for _, tt := range tests {
