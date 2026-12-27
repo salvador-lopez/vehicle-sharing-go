@@ -267,6 +267,57 @@ func TestNewClientCert(t *testing.T) {
 	require.Equal(t, x509.IncompatibleUsage, invalid.Reason)
 }
 
+func TestNewClientCertFails(t *testing.T) {
+	_, intermediate := newChain(t)
+
+	tests := []struct {
+		name       string
+		commonName string
+		validity   time.Duration
+		requireErr require.ErrorAssertionFunc
+	}{
+		{
+			name:       "empty common name",
+			commonName: "",
+			validity:   validity,
+			requireErr: errorIs(pki.ErrEmptyCommonName, "common name must not be empty"),
+		},
+		{
+			name:       "zero validity",
+			commonName: clientCommonName,
+			validity:   0,
+			requireErr: errorIs(pki.ErrNonPositiveValidity, "validity must be positive, got 0s"),
+		},
+		{
+			name:       "negative validity",
+			commonName: clientCommonName,
+			validity:   -time.Hour,
+			requireErr: errorIs(pki.ErrNonPositiveValidity, "validity must be positive, got -1h0m0s"),
+		},
+		{
+			name:       "validity outlives the issuer",
+			commonName: clientCommonName,
+			validity:   3 * validity,
+			requireErr: errorIs(pki.ErrOutlivesIssuer, "validity must not outlive the issuer, which expires at "+intermediate.Certificate.NotAfter.Format(time.RFC3339)),
+		},
+		{
+			name:       "certificate creation rejects a non UTF-8 common name",
+			commonName: "\xff\xfe",
+			validity:   validity,
+			requireErr: errorMessage("creating client certificate: asn1: string not valid UTF-8"),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			client, err := intermediate.NewClientCert(tt.commonName, tt.validity)
+
+			tt.requireErr(t, err)
+			require.Nil(t, client)
+		})
+	}
+}
+
 // newChain issues a root CA and an intermediate CA that outlive any leaf issued for validity.
 func newChain(t *testing.T) (root, intermediate *pki.CA) {
 	t.Helper()
