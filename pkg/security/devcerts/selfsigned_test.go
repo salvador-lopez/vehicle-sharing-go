@@ -44,6 +44,8 @@ func TestWriteSelfSigned(t *testing.T) {
 }
 
 func TestWriteSelfSignedFails(t *testing.T) {
+	missingDir := filepath.Join(t.TempDir(), "missing")
+
 	tests := []struct {
 		name     string
 		outDir   string
@@ -58,6 +60,13 @@ func TestWriteSelfSignedFails(t *testing.T) {
 			err:      pki.ErrNoDNSNames,
 			errMsg:   "issuing self-signed server certificate: at least one DNS name is required",
 		},
+		{
+			name:     "output directory is missing",
+			outDir:   missingDir,
+			dnsNames: []string{serverDNSName},
+			err:      os.ErrNotExist,
+			errMsg:   "writing ca.crt: open " + filepath.Join(missingDir, devcerts.CAFile) + ": no such file or directory",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -68,4 +77,3 @@ func TestWriteSelfSignedFails(t *testing.T) {
 		})
 	}
 }
-
