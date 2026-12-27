@@ -18,7 +18,11 @@ All development **must** follow a strict Red → Green → Refactor cycle. Never
 
 - Each cycle adds exactly **one** new test function (or one new case in an existing table-driven test). Never write several tests, or a whole table of cases, in one Red step.
 - Pick the next test so that it fails for a reason the current production code doesn't cover yet. A test that would pass as soon as it's written doesn't belong in a Red step.
-- Behaviour that the shared code already provides (e.g. validation reused by a new function) is not added as extra Red steps. If a regression test for it is wanted, propose it to the user after the Green step and add it only with their approval.
+
+### Every exported function is tested with all its cases
+
+- Tests always go through the exported API. Each exported function must be tested with **all** its cases (success and every error), even when the behaviour lives in private code shared with other exported functions. Never rely on another function's tests to cover it.
+- Cases already provided by shared code would pass as soon as they are written, so they are not Red steps. Add them as **regression cases** once the function's own Red → Green → Refactor cycles are done: run them, confirm they pass, and stop for review like any other step.
 
 ### Never write code that no test requires
 
