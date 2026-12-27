@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	"vehicle-sharing-go/pkg/security/pki"
 )
@@ -15,6 +16,13 @@ const (
 	CAFile         = "ca.crt"
 	ServerCertFile = "server.crt"
 	ServerKeyFile  = "server.key"
+)
+
+const (
+	day = 24 * time.Hour
+
+	// serverValidity applies to every server certificate this package writes.
+	serverValidity = 90 * day
 )
 
 // writeFiles writes trusted as the certificate clients trust, the server certificate

@@ -1,0 +1,43 @@
+//go:build unit
+
+package devcerts_test
+
+import (
+	"crypto/tls"
+	"crypto/x509"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"vehicle-sharing-go/pkg/security/devcerts"
+)
+
+func TestWriteSelfSigned(t *testing.T) {
+	dir := t.TempDir()
+
+	err := devcerts.WriteSelfSigned(dir, serverCommonName, []string{serverDNSName})
+
+	require.NoError(t, err)
+	serverCert, err := tls.LoadX509KeyPair(filepath.Join(dir, devcerts.ServerCertFile), filepath.Join(dir, devcerts.ServerKeyFile))
+	require.NoError(t, err)
+	require.Len(t, serverCert.Certificate, 1, "a self-signed server sends no intermediates")
+	require.Equal(t, serverCommonName, serverCert.Leaf.Subject.CommonName)
+	require.Equal(t, serverCommonName, serverCert.Leaf.Issuer.CommonName, "a self-signed certificate is its own issuer")
+
+	caPEM, err := os.ReadFile(filepath.Join(dir, devcerts.CAFile))
+	require.NoError(t, err)
+	serverPEM, err := os.ReadFile(filepath.Join(dir, devcerts.ServerCertFile))
+	require.NoError(t, err)
+	require.Equal(t, serverPEM, caPEM, "clients pin the server certificate itself")
+
+	_, err = serverCert.Leaf.Verify(x509.VerifyOptions{
+		DNSName: serverDNSName,
+		Roots:   certPool(t, filepath.Join(dir, devcerts.CAFile)),
+	})
+	require.NoError(t, err)
+	info, err := os.Stat(filepath.Join(dir, devcerts.ServerKeyFile))
+	require.NoError(t, err)
+	require.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+}

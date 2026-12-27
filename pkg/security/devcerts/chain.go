@@ -2,7 +2,6 @@ package devcerts
 
 import (
 	"fmt"
-	"time"
 
 	"vehicle-sharing-go/pkg/security/pki"
 )
@@ -11,10 +10,8 @@ const (
 	rootCommonName         = "Vehicle Sharing Dev Root CA"
 	intermediateCommonName = "Vehicle Sharing Dev Intermediate CA"
 
-	day                  = 24 * time.Hour
 	rootValidity         = 365 * day
 	intermediateValidity = 180 * day
-	serverValidity       = 90 * day
 )
 
 // WriteChain issues a root CA, an intermediate CA and a server certificate for dnsNames,
