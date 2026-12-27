@@ -61,8 +61,8 @@ original go-mutesting is archived.
 - A whole-module sweep takes about a minute per tag. Without the exclusions, 199 of the
   218 `app/inventory` mutants were `NOT COVERED` noise (goa generated code, cobra glue,
   integration-only packages).
-- Open follow-ups from the first full sweeps:
-  - `LIVED`: `pkg/cmd/root.go` (the "Using config file" message).
+- Open follow-ups from the first full sweeps (the `LIVED` mutant in `pkg/cmd/root.go`,
+  the "Using config file" message, is fixed):
   - `RUN TIMED OUT`: `pkg/message-relay/source/binlog/mysql/source.go` (three mutants,
     unit and integration).
   - `NOT COVERED` by unit tests in `app/inventory`: `cmd/vehicle/message-relay/relay`

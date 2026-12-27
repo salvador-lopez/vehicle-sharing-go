@@ -3,6 +3,8 @@
 package cmd
 
 import (
+	"io"
+	"os"
 	"testing"
 
 	"github.com/spf13/afero"
@@ -67,3 +69,35 @@ func (s *rootSuite) TestInitConfigReadsEnvironmentWhenConfigFileIsMissing() {
 	s.Require().Equal(serviceName, viper.GetString(serviceEnvKey))
 	s.Require().Empty(viper.ConfigFileUsed())
 }
+
+func (s *rootSuite) TestInitConfigReportsTheConfigFileUsed() {
+	s.Require().NoError(s.fs.MkdirAll(configPath, 0755))
+	s.Require().NoError(afero.WriteFile(s.fs, configFile, []byte(configYAML), 0644))
+
+	stderr := s.captureStderr(func() { InitConfig(s.cfg) })
+
+	s.Require().Equal("Using config file: "+configFile+"\n", stderr)
+}
+
+func (s *rootSuite) TestInitConfigReportsNothingWhenConfigFileIsMissing() {
+	stderr := s.captureStderr(func() { InitConfig(s.cfg) })
+
+	s.Require().Empty(stderr)
+}
+
+// captureStderr returns what f writes to os.Stderr.
+func (s *rootSuite) captureStderr(f func()) string {
+	r, w, err := os.Pipe()
+	s.Require().NoError(err)
+	stderr := os.Stderr
+	os.Stderr = w
+	defer func() { os.Stderr = stderr }()
+
+	f()
+
+	s.Require().NoError(w.Close())
+	out, err := io.ReadAll(r)
+	s.Require().NoError(err)
+	return string(out)
+}
+
