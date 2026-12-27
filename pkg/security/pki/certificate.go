@@ -33,11 +33,16 @@ func newLeaf(kind string, template *x509.Certificate, issuer *CA) (*Leaf, error)
 	return &Leaf{Certificate: cert, Signer: signer}, nil
 }
 
-// serverTemplate describes a server leaf valid from now: not a CA, digital signature
-// only, and usable for TLS server authentication of dnsNames.
-func serverTemplate(commonName string, dnsNames []string, validity time.Duration) *x509.Certificate {
+// newServerLeaf issues a server leaf valid from now, signed by issuer or self-signed when
+// issuer is nil: not a CA, digital signature only, and usable for TLS server
+// authentication of dnsNames.
+func newServerLeaf(commonName string, dnsNames []string, validity time.Duration, issuer *CA) (*Leaf, error) {
+	if len(dnsNames) == 0 {
+		return nil, ErrNoDNSNames
+	}
+
 	now := time.Now()
-	return &x509.Certificate{
+	template := &x509.Certificate{
 		Subject:               pkix.Name{CommonName: commonName},
 		DNSNames:              dnsNames,
 		NotBefore:             now,
@@ -46,6 +51,8 @@ func serverTemplate(commonName string, dnsNames []string, validity time.Duration
 		KeyUsage:              x509.KeyUsageDigitalSignature,
 		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 	}
+
+	return newLeaf("server", template, issuer)
 }
 
 // issue validates template, generates a key pair and a serial number for it and signs it

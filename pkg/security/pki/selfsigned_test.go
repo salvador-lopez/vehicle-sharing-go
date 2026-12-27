@@ -5,6 +5,7 @@ package pki_test
 import (
 	"crypto/x509"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -42,4 +43,31 @@ func TestNewSelfSignedServerCert(t *testing.T) {
 		CurrentTime: cert.NotBefore,
 	})
 	require.NoError(t, err, "a self-signed server certificate must validate when the client pins it")
+}
+
+func TestNewSelfSignedServerCertFails(t *testing.T) {
+	tests := []struct {
+		name       string
+		commonName string
+		dnsNames   []string
+		validity   time.Duration
+		requireErr require.ErrorAssertionFunc
+	}{
+		{
+			name:       "no DNS names",
+			commonName: serverCommonName,
+			dnsNames:   nil,
+			validity:   validity,
+			requireErr: errorIs(pki.ErrNoDNSNames, "at least one DNS name is required"),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			server, err := pki.NewSelfSignedServerCert(tt.commonName, tt.dnsNames, tt.validity)
+
+			tt.requireErr(t, err)
+			require.Nil(t, server)
+		})
+	}
 }

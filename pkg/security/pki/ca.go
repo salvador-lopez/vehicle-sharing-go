@@ -21,11 +21,7 @@ func (ca *CA) NewIntermediateCA(commonName string, validity time.Duration) (*CA,
 }
 
 func (ca *CA) NewServerCert(commonName string, dnsNames []string, validity time.Duration) (*Leaf, error) {
-	if len(dnsNames) == 0 {
-		return nil, ErrNoDNSNames
-	}
-
-	return newLeaf("server", serverTemplate(commonName, dnsNames, validity), ca)
+	return newServerLeaf(commonName, dnsNames, validity, ca)
 }
 
 func (ca *CA) NewClientCert(commonName string, validity time.Duration) (*Leaf, error) {
