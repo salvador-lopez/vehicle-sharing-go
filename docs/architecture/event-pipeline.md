@@ -33,8 +33,9 @@ sequenceDiagram
 
 ## 2. Relaying events (message-relay)
 
-`inventory-message-relay run`, configured by `cmd/message-relay.yaml`
-(copy `message-relay.yaml.dist`):
+`inventory-message-relay run`, configured by
+`app/inventory/cmd/vehicle/message-relay/cmd/message-relay.yaml` (copied from
+`message-relay.yaml.dist`):
 
 - `pkg/message-relay/source/binlog/mysql` tails the binlog with
   [go-mysql](https://github.com/go-mysql-org/go-mysql) `canal`, filtered on the outbox
@@ -50,8 +51,9 @@ sequenceDiagram
 
 ## 3. Consuming events (domain-event-consumer)
 
-`inventory-domain-event-consumer start`, configured by `cmd/consumer.yaml`
-(copy `consumer.yaml.dist`):
+`inventory-domain-event-consumer start`, configured by
+`app/inventory/cmd/vehicle/domain-event-consumer/cmd/consumer.yaml` (copied from
+`consumer.yaml.dist`):
 
 - Consumes `inventory-vehicles-car` with
   [confluent-kafka-go](https://github.com/confluentinc/confluent-kafka-go) (librdkafka,

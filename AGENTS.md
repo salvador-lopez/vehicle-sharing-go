@@ -98,7 +98,7 @@ The project is organized by application contexts under `app/` (one app per conte
   - `app/{context}/test/integration/{bc}/...`, split by bounded context and mirroring the tested package path below `cmd/{bc}` or `internal/{bc}`. For example:
     - `app/inventory/test/integration/vehicle/rest-api/bootstrap` tests `cmd/vehicle/rest-api/bootstrap`;
     - `app/inventory/test/integration/vehicle/database/gorm` tests `internal/vehicle/database/gorm`.
-  - `pkg/{name}/test/integration` (for example, `pkg/database/test/integration`, `pkg/domain/test/integration`, `pkg/message-relay/test/integration`)
+  - `pkg/{name}/test/integration` (for example, `pkg/database/test/integration`, `pkg/message-relay/test/integration`, `pkg/security/test/integration`)
 - Test helpers:
   - Generic helpers that don't depend on any context go in `pkg` (for example, `pkg/database/test/integration/gorm.DatabaseSuite`).
   - Helpers tied to one context go in `app/{context}/test/support`. Create it only when a second test needs the helper.

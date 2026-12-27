@@ -246,7 +246,7 @@ pkg/security/
   devcerts/      # ✅ write ca.crt, server.crt and server.key: a dev root + server chain
                  #    (WriteChain) or a self-signed certificate to pin (WriteSelfSigned)
   tlsconfig/     # ✅ server and client *tls.Config from PEM files, TLS 1.3, hot reload
-                 #    planned: client/mTLS configs, CertPool helpers
+                 #    planned: mTLS configs, CertPool helpers
   signing/       # Signer / Verifier interfaces (Ed25519/ECDSA, x509-chain-aware verifier)
     jose/        #   JWS implementation
     cms/         #   CMS SignedData implementation
