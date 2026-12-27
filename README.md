@@ -20,14 +20,27 @@ It is also a hands-on lab to:
 
 ## Quick start
 
+Every `make` target runs from the project root; the root `Makefile` delegates to
+`app/inventory` and `pkg`.
+
 ```bash
-docker compose up -d                 # MySQL, Redis, Kafka
-cd app/inventory
-make run-rest-api-net-http-secure    # HTTPS on https://localhost:8088 (generates dev certs)
-curl --cacert certs/ca.crt https://localhost:8088/api/inventory/vehicles/cars/<id>
+docker compose up -d                 # MySQL, Redis, Kafka (with ZooKeeper)
+make run-rest-api-net-http-secure    # https://localhost:8088, generates dev certs in app/inventory/certs
+make run-message-relay               # second shell: outbox → Kafka
+make run-domain-event-consumer       # third shell: Kafka → projection
 ```
 
-Tests, from the project root:
+Create a car and read its projection:
+
+```bash
+curl --cacert app/inventory/certs/ca.crt -X POST https://localhost:8088/api/inventory/vehicles/cars \
+  -H 'Content-Type: application/json' \
+  -d '{"id":"9a3d6c2e-3f1b-4b6e-9d8a-0f2c1e5b7a41","vin":"4Y1SL65848Z411439","color":"Spectral Blue"}'
+curl --cacert app/inventory/certs/ca.crt \
+  https://localhost:8088/api/inventory/vehicles/cars/9a3d6c2e-3f1b-4b6e-9d8a-0f2c1e5b7a41
+```
+
+Tests:
 
 ```bash
 make unit-test
