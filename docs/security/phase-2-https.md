@@ -17,6 +17,28 @@ How to run it: [howto/https-dev-certificates.md](../howto/https-dev-certificates
 | HSTS | `pkg/http/middleware.HSTS` | `Strict-Transport-Security` only over TLS |
 | Wiring | `app/inventory/cmd/vehicle/rest-api/cmd/server.go` | `--secure`, `--tls-cert`, `--tls-key`, `--hsts-max-age`; `SIGHUP` reloads the certificate |
 
+### What `pki` and `devcerts` build: a private PKI, not a self-signed certificate
+
+`devcerts.Write` uses `pki` to build a small private PKI in memory, in one shot:
+
+```mermaid
+flowchart LR
+    root["Root CA<br/>self-signed · CA:TRUE<br/>365 days"]
+    inter["Intermediate CA<br/>CA:TRUE · 180 days"]
+    leaf["Server leaf<br/>CA:FALSE · serverAuth<br/>90 days"]
+    root -- signs --> inter -- signs --> leaf
+```
+
+- Only the **root** is self-signed, as every root is. Clients trust the root (`ca.crt`),
+  and the server sends its leaf plus the intermediate (`server.crt`).
+- With a **self-signed server certificate** the leaf would be its own issuer and clients
+  would trust that exact certificate (pinning). That's a different source, planned next.
+- The keys of both CAs live only in memory and are discarded after writing the files:
+  nothing can issue another certificate under the same root, so a renewal needs a new
+  root and every client has to trust the new `ca.crt`.
+- All keys are ECDSA P-256 with random 128-bit serials; `pki` rejects an empty common
+  name, a non-positive validity and a certificate that would outlive its issuer.
+
 ## Attack demo: what an eavesdropper sees
 
 We captured the same `POST /cars` from a client container (`tools/sniffer`, see the
@@ -124,4 +146,5 @@ trusted" instead of `x509.UnknownAuthorityError`.
 ## Still to do
 
 See the progress checklist in the [plan](plan.md#phase-2--https-for-the-rest-api-hop-1-server-auth):
-self-signed vs mkcert vs step-ca.
+certificate sources (devcerts, self-signed, mkcert, step-ca) built and wired to the
+rest-api through the same files.

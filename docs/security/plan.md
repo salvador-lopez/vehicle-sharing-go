@@ -221,6 +221,7 @@ Existing packages are marked with ✅; the rest are planned.
 pkg/security/
   pki/           # ✅ issue root/intermediate CAs and server/client leaves; PEM encoding
   devcerts/      # ✅ write a dev root + server chain + key to disk (used by inventory-devcerts)
+                 #    planned: self-signed server certificate (pinning)
   tlsconfig/     # ✅ server and client *tls.Config from PEM files, TLS 1.3, hot reload
                  #    planned: client/mTLS configs, CertPool helpers
   signing/       # Signer / Verifier interfaces (Ed25519/ECDSA, x509-chain-aware verifier)
@@ -268,7 +269,40 @@ Each phase = **Attack demo** (see the problem) → **Fix** (TDD) → **Break it 
   `--secure` and missing files the server **fails fast** — never falls back to plain HTTP
   (silent downgrade). The secure run targets depend on the files, so they are generated
   only when missing and the root stays stable for clients.
-- Compare: self-signed + `curl --cacert` (pinning) vs `mkcert` vs step-ca issued cert.
+- **Certificate sources, built and wired, not just compared.** Services only read three
+  PEM files through `tlsconfig`: `ca.crt` (what clients trust), `server.crt` (leaf +
+  intermediates) and `server.key`. Who produces them is interchangeable, so each source
+  below writes the same files to `app/inventory/certs` and is verified by running the
+  rest-api with `--secure` and calling it (curl, `tlsconfig.NewClient`). No service code
+  changes when switching sources.
+  1. **devcerts (current)** — a private PKI built in Go with `pki`, offline and in one
+     shot: self-signed root → intermediate → server leaf. Only the *root* is
+     self-signed (every root is); the server certificate is not. The CA keys live only
+     in memory and are discarded, so it can't renew under the same root.
+  2. **Self-signed server certificate (pinning)** — the leaf is its own issuer and the
+     client trusts that exact certificate (`ca.crt` = the leaf). Built in `pki` with
+     `CA:FALSE` and no `keyCertSign` (OpenSSL's default `CA:TRUE` would let the server
+     key sign certificates for any name), exposed as `inventory-devcerts --self-signed`.
+     Learn: pinning works for one relationship, but every renewal means redistributing
+     the certificate to every client.
+  3. **mkcert** — a locally-trusted development CA: root + key on the developer machine
+     (isolated `CAROOT` under `certs/`), optionally installed in the OS and browser trust
+     stores with `mkcert -install`. A Makefile target writes the same files. Learn: with
+     the root installed, curl, Postman and browsers work without `--cacert`, and
+     `tlsconfig.NewClient("")` (system roots) accepts it; the flip side is that a leaked
+     `rootCA-key.pem` (10 years, no name constraints) can impersonate any site on that
+     machine.
+  4. **step-ca** — an online private CA in docker-compose. `step ca certificate` writes
+     the same files (its keys are SEC1 `EC PRIVATE KEY`, which `tlsconfig` must accept);
+     leaves are short-lived (24 h) and `step ca renew --daemon --exec` sends `SIGHUP` to
+     the rest-api, so the hot reload is used for real. Renewal keeps the root, so
+     clients don't change. Learn: a CA as a running service, and short lifetimes that
+     force automation. Phase 3 extends it to every component.
+  - Switching: a single Makefile target selecting the source,
+    `make dev-certs CERTS_SOURCE=devcerts|self-signed|mkcert|step-ca` (default
+    `devcerts`), recorded in an ADR together with the shared file contract. Code changes
+    (`pki`, `devcerts`, `tlsconfig`) follow the TDD workflow; Makefile targets and
+    compose services are verified manually.
 - **Public CA certificate — theoretical only** (no public domain available):
   - *Theory:* how a real issuance would work — ACME account, order, domain-control
     challenge (HTTP-01 / TLS-ALPN-01 / DNS-01), CSR, issued chain, 90-day validity and
@@ -308,13 +342,19 @@ Progress:
 - [x] Certificate hot reload (`Server.Reload`, `Server.ReloadOn`, `SIGHUP` in the rest-api)
 - [x] Attack demo with `tcpdump` recorded in the phase notes
 - [x] Inspect real public certificates; `x509.SystemCertPool()` vs custom `CertPool` (`tlsconfig.NewClient`)
-- [ ] Compare self-signed vs `mkcert` vs step-ca issued certificates
+- [ ] Certificate sources, all writing the same files to `app/inventory/certs`:
+  - [x] Document what `pki` and `devcerts` build today (private PKI, self-signed root only)
+  - [ ] Self-signed server certificate (`pki` + `inventory-devcerts --self-signed`)
+  - [ ] mkcert (Makefile target, isolated `CAROOT`, optional `mkcert -install`)
+  - [ ] step-ca in docker-compose + issuance target + renewal daemon sending `SIGHUP`
+  - [ ] `tlsconfig` accepts SEC1 keys (step-ca) — test
+  - [ ] Source selection (`make dev-certs CERTS_SOURCE=...`) + ADR + how-to
 - [ ] Optional: Pebble ACME flow
 
 ### Phase 3 — Private CA with step-ca + short-lived certs
-- Add `step-ca` to compose; issue certs for every component (`rest-api`, `message-relay`,
-  `domain-event-consumer`, `broker`, `mysql`, `redis`).
-- Automate renewal (`step ca renew --daemon`) and observe hot reload.
+- Starting from the step-ca service and the rest-api renewal added in Phase 2, issue
+  certs for every other component (`message-relay`, `domain-event-consumer`, `broker`,
+  `mysql`, `redis`) and automate their renewal.
 - Reject on reload a certificate that doesn't chain to the expected step-ca root
   (`tlsconfig` only checks expiry today, see ADR 0006).
 - **Learn:** why a CA replaces N×N pinning; short-lived certs as revocation strategy.
@@ -480,3 +520,5 @@ Progress:
 6. ~~Do we have a domain available for the optional Let's Encrypt step in Phase 2?~~
    **Decided:** no domain → public CA issuance is theoretical; practised locally with
    Pebble / step-ca ACME and by inspecting existing public certificates.
+7. ~~How to switch between certificate sources?~~ **Decided:** one target,
+   `make dev-certs CERTS_SOURCE=...`; no more sources are planned.
