@@ -9,6 +9,7 @@ How to run it: [howto/https-dev-certificates.md](../howto/https-dev-certificates
 | Piece | Where | What it does |
 |-------|-------|--------------|
 | PEM encoding | `pkg/security/pki` | `EncodeCertificatesPEM` (leaf first, then intermediates), `EncodePrivateKeyPEM` (PKCS#8) |
+| Self-signed server certificate | `pki.NewSelfSignedServerCert` | Signed with its own key, for clients that pin it; `CA:FALSE`, so its key can't issue certificates for other names |
 | Dev certificates | `pkg/security/devcerts`, `app/inventory/cmd/devcerts`, `make dev-certs` | Root (365d) → intermediate (180d) → server (90d); writes `ca.crt`, `server.crt` (leaf + intermediate), `server.key` (0600) |
 | TLS server config | `pkg/security/tlsconfig` | `NewServer(certFile, keyFile)`: TLS 1.3 minimum, certificate served through `GetCertificate` |
 | TLS client config | `tlsconfig.NewClient(caFile)` | TLS 1.3 minimum; system roots without `caFile`, only the private root with it ([ADR 0015](../adr/0015-private-root-replaces-system-roots.md)) |
@@ -31,8 +32,9 @@ flowchart LR
 
 - Only the **root** is self-signed, as every root is. Clients trust the root (`ca.crt`),
   and the server sends its leaf plus the intermediate (`server.crt`).
-- With a **self-signed server certificate** the leaf would be its own issuer and clients
-  would trust that exact certificate (pinning). That's a different source, planned next.
+- With a **self-signed server certificate** the leaf is its own issuer and clients trust
+  that exact certificate (pinning). `pki.NewSelfSignedServerCert` builds it; writing it
+  with `devcerts` is next.
 - The keys of both CAs live only in memory and are discarded after writing the files:
   nothing can issue another certificate under the same root, so a renewal needs a new
   root and every client has to trust the new `ca.crt`.
@@ -102,6 +104,7 @@ Integration tests in `pkg/security/test/integration/tlsconfig` run real handshak
 | Server certificate expired | `x509.CertificateInvalidError` (`Expired`) |
 | Hostname not in the SANs | `x509.HostnameError` |
 | Client only supports TLS 1.2 | `remote error: tls: protocol version not supported` |
+| Client pins a self-signed certificate; the server presents a certificate for `github.com` forged with that certificate's key | `x509.UnknownAuthorityError` (a `CA:FALSE` certificate can't vouch for other names) |
 | Reload with only the certificate renewed | Keeps the current certificate |
 | Reload with an expired certificate | `x509.CertificateInvalidError` (`Expired`), keeps the current certificate |
 

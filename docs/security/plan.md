@@ -219,7 +219,8 @@ Existing packages are marked with ✅; the rest are planned.
 
 ```
 pkg/security/
-  pki/           # ✅ issue root/intermediate CAs and server/client leaves; PEM encoding
+  pki/           # ✅ issue root/intermediate CAs, server/client leaves and self-signed
+                 #    server certificates; PEM encoding
   devcerts/      # ✅ write a dev root + server chain + key to disk (used by inventory-devcerts)
                  #    planned: self-signed server certificate (pinning)
   tlsconfig/     # ✅ server and client *tls.Config from PEM files, TLS 1.3, hot reload
@@ -344,7 +345,9 @@ Progress:
 - [x] Inspect real public certificates; `x509.SystemCertPool()` vs custom `CertPool` (`tlsconfig.NewClient`)
 - [ ] Certificate sources, all writing the same files to `app/inventory/certs`:
   - [x] Document what `pki` and `devcerts` build today (private PKI, self-signed root only)
-  - [ ] Self-signed server certificate (`pki` + `inventory-devcerts --self-signed`)
+  - [x] Self-signed server certificate in `pki` (`NewSelfSignedServerCert`, `CA:FALSE`) +
+    TLS tests: pinned by the client, and a certificate forged with its key is rejected
+  - [ ] Self-signed output in `devcerts` + `inventory-devcerts --self-signed`
   - [ ] mkcert (Makefile target, isolated `CAROOT`, optional `mkcert -install`)
   - [ ] step-ca in docker-compose + issuance target + renewal daemon sending `SIGHUP`
   - [ ] `tlsconfig` accepts SEC1 keys (step-ca) — test

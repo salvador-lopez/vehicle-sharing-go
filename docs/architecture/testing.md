@@ -12,6 +12,11 @@ stop after each step. When a behaviour already exists (for example, an error tha
 already propagated), a **mutation check** replaces the Red step: break the code, see the
 new test fail, restore it.
 
+Tests go through the exported API, and every exported function is tested with all its
+cases, even when the behaviour lives in private code shared with other functions. Cases
+already covered by that shared code are added as regression cases after the function's
+own cycles.
+
 ## Kinds of tests
 
 | Kind | Build tag | Where | Dependencies |
