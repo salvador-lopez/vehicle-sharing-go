@@ -52,3 +52,23 @@ already exist (`make mock-gen`).
 
 Integration tests require the local MySQL (`inventory_test` and `message_relay_test`
 DBs) and Redis containers to be up (`docker compose up -d` from the repo root).
+
+## Mutation test configs
+
+| Configuration | `make` target |
+|---------------|---------------|
+| `mutation-test-inventory` (folder `inventory`) | `make -C app/inventory mutation-test` |
+| `mutation-test-pkg` (folder `pkg`) | `make -C pkg mutation-test` |
+| `mutation-test` | `make mutation-test` (every module, unit tests) |
+| `mutation-test-integration-inventory` (folder `inventory`) | `make -C app/inventory mutation-test MUTATION_TAGS=integration` |
+| `mutation-test-integration-pkg` (folder `pkg`) | `make -C pkg mutation-test MUTATION_TAGS=integration` |
+| `mutation-test-integration` | `make mutation-test MUTATION_TAGS=integration` (needs the containers) |
+
+They are Makefile target configurations (Makefile plugin, bundled with GoLand): Gremlins
+isn't `go test`, so there's no test tree, Debug or Coverage, only the report in the
+console. The two global ones run the root `Makefile`, which sweeps the modules one after
+the other. They are deliberately not Compounds: a Compound runs its children in parallel,
+and two Gremlins runs would compete for the CPU and, for integration, share the test
+databases. Sweeps of some packages (`MODULE=... PKG=...`) and the manual per-case check
+stay on the command line; see
+[docs/howto/mutation-testing.md](../docs/howto/mutation-testing.md).

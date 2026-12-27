@@ -166,6 +166,7 @@ app/{context}/cmd/{name}/
 - Project documentation lives in [`docs/`](docs/README.md): `architecture/`, `adr/`, `howto/` and `security/`. The root `README.md` only holds the overview, the current status, a quick start and links.
 - A significant decision (structure, conventions, technology, security design) gets a new ADR in `docs/adr` in the same change that applies it, and a row in `docs/adr/README.md`. Superseded ADRs are kept with status `Superseded by NNNN`.
 - Keep the docs in sync in the same change: architecture pages when components or flows change, how-tos when commands, flags or Makefile targets change, and the status table, progress checklist and `phase-N-*.md` notes in `docs/security` when a security learning phase advances.
+- Every service and every suite-level test target of the root `Makefile` (unit, integration, mutation) has a GoLand run configuration in `.run/`, listed in `.run/README.md`.
 - Diagrams are Mermaid code blocks inside the Markdown (see `docs/adr/0013-mermaid-for-diagrams.md`); never ASCII art. Directory trees stay as plain text.
 - `AGENTS.md` stays the source of truth for development rules; the docs link to it instead of duplicating it.
 - After changing any Markdown file, run `make docs-check` from the project root (needs Docker). It must pass: every Mermaid diagram renders and every relative link and anchor resolves.

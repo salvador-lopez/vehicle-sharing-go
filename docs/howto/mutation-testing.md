@@ -65,6 +65,10 @@ make mutation-test MUTATION_TAGS=integration  # integration-covered packages (~1
 - The full `app/inventory` unit run also skips `MUTATION_INTEGRATION_PKGS`: those
   packages only have integration tests, so the integration run covers them.
 
+In GoLand, the `mutation-test` and `mutation-test-integration` run configurations run the
+same two commands, and `mutation-test[-integration]-pkg` / `-inventory` run them for one
+module (see [`.run/README.md`](../../.run/README.md)).
+
 ### Some packages (Refactor stop)
 
 ```bash
