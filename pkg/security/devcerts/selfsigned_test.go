@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"vehicle-sharing-go/pkg/security/devcerts"
+	"vehicle-sharing-go/pkg/security/pki"
 )
 
 func TestWriteSelfSigned(t *testing.T) {
@@ -41,3 +42,30 @@ func TestWriteSelfSigned(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 }
+
+func TestWriteSelfSignedFails(t *testing.T) {
+	tests := []struct {
+		name     string
+		outDir   string
+		dnsNames []string
+		err      error
+		errMsg   string
+	}{
+		{
+			name:     "no DNS names",
+			outDir:   t.TempDir(),
+			dnsNames: nil,
+			err:      pki.ErrNoDNSNames,
+			errMsg:   "issuing self-signed server certificate: at least one DNS name is required",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := devcerts.WriteSelfSigned(tt.outDir, serverCommonName, tt.dnsNames)
+
+			require.ErrorIs(t, err, tt.err)
+			require.EqualError(t, err, tt.errMsg)
+		})
+	}
+}
+
