@@ -9,14 +9,36 @@
 
 ## Status
 
-| Phase | Topic | Status | Notes |
-|-------|-------|--------|-------|
-| 1 | Crypto primitives playground (`pkg/security/pki`) | ✅ Done | [phase-1-pki.md](phase-1-pki.md) |
-| 2 | HTTPS for the REST API | 🚧 In progress | [phase-2-https.md](phase-2-https.md) |
-| 3–12 | Private CA, client auth, Kafka, signing, encryption, data stores, secrets, drills, SPIFFE, TPM | ⏳ Not started | — |
+| Phase | Topic | Status | Release | Notes |
+|-------|-------|--------|---------|-------|
+| 1 | Crypto primitives playground (`pkg/security/pki`) | ✅ Done | `v2.0.0` | [phase-1-pki.md](phase-1-pki.md) |
+| 2 | HTTPS for the REST API | 🚧 In progress | `v2.0.0` | [phase-2-https.md](phase-2-https.md) |
+| 3–12 | Private CA, client auth, Kafka, signing, encryption, data stores, secrets, drills, SPIFFE, TPM | ⏳ Not started | One `v2.x.0` per phase | — |
 
 The decisions taken while building this plan are recorded as ADRs in
 [`docs/adr`](../adr/README.md).
+
+### Versioning
+
+Following [ADR 0017](../adr/0017-versioning-public-api-and-release-per-phase.md):
+`v2.0.0` is released when Phase 2 is finished, and every later phase is a minor release.
+The public API is the REST API, the event contract on Kafka and how the services are run
+(flags, YAML keys, required infrastructure); the Go API of `pkg/` is not. Each phase adds
+its security **opt-in**, keeping today's behaviour as the default, and its
+**Compatibility** bullet says what would break and how it is avoided. Making the secure
+behaviour the default is grouped into `v3.0.0`.
+
+| Phase | Breaking if made mandatory | Opt-in in `v2.x` | Flipped in `v3.0.0` |
+|-------|----------------------------|------------------|---------------------|
+| 3 | `--secure` requiring the expected root | Optional root flag | — |
+| 4 | Clients without a certificate or token are rejected | Client auth flags, default off | mTLS / JWT required |
+| 5 | External Kafka clients lose the plaintext listener | Plaintext listener kept next to SSL | Plaintext listener removed |
+| 6 | Unsigned events (backlog, third-party producers) are rejected | Verification `warn` by default | `enforce` by default |
+| 7 | Consumers can't read the encrypted payload | New event version or topic next to the current one | Plain event version removed |
+| 8 | Configs without TLS / X.509 users can't connect | TLS keys optional | TLS required |
+| 9 | Secret keys removed from YAML | YAML secrets as deprecated fallback | YAML secrets removed |
+| 10, 12 | Nothing | — | — |
+| 11 | Certificates without a SPIFFE ID are rejected | Both identity formats accepted | SPIFFE ID required |
 
 ---
 
@@ -362,6 +384,8 @@ Progress:
   `mysql`, `redis`) and automate their renewal.
 - Reject on reload a certificate that doesn't chain to the expected step-ca root
   (`tlsconfig` only checks expiry today, see ADR 0006).
+- **Compatibility:** non-breaking if the expected root is an optional flag; requiring it
+  with `--secure` would break existing run commands.
 - **Learn:** why a CA replaces N×N pinning; short-lived certs as revocation strategy.
 
 ### Phase 4 — Client authentication on the REST API (hop 1): mTLS → JWT → both
@@ -382,6 +406,9 @@ Progress:
     principal; then **certificate-bound access tokens** (RFC 8705, `cnf.x5t#S256`
     claim) so a stolen JWT is useless without the client's private key → replay
     attack from 4b now fails.
+- **Compatibility:** requiring a client certificate or a token breaks every existing
+  client, and 401/403 are new responses. Opt-in flags (client auth and token validation
+  off by default); required in `v3.0.0`.
 - **Learn:** when a trust list (multiple roots) is truly needed; what mTLS and JWT each
   prove; why binding tokens to certificates closes the gap between them.
 
@@ -403,6 +430,10 @@ Progress:
   4. Controller listener + inter-broker TLS (same step-ca-issued certs).
   5. Compare with `SASL_SSL` (SCRAM / OAUTHBEARER).
 - Integration tests against a TLS-enabled broker.
+- **Compatibility:** the KRaft migration only changes dev infrastructure (`broker-data`
+  is reset). Relay and consumer TLS settings are new, optional config keys; the
+  plaintext listener stays next to the SSL one so external Kafka clients keep working,
+  and is removed in `v3.0.0`.
 - **Learn:** the broker is an intermediary; client certs give identity → ACLs give authz.
 
 ### Phase 6 — End-to-end event integrity: signing events (hop E)
@@ -426,6 +457,9 @@ Progress:
   while the CA stays in the trust list).
 - Long-term validity drill (CMS only): sign, let the signer cert expire, show that a
   trusted timestamp still proves the event was signed while the cert was valid.
+- **Compatibility:** adding signature headers is non-breaking; rejecting unsigned events
+  would drop the backlog already in the outbox and topic and any third-party producer.
+  Verification mode `off|warn|enforce`, `warn` by default; `enforce` in `v3.0.0`.
 - **Learn:** TLS ≠ message integrity; asymmetric signatures give non-repudiation; why the
   verifier needs a trust list rather than a single key.
 
@@ -444,6 +478,10 @@ Progress:
      re-encrypting the payload. Cross-check with `openssl cms -decrypt`.
 - Nesting: CMS SignedData inside EnvelopedData (sign-then-encrypt, S/MIME style) vs
   JWS inside JWE.
+- **Compatibility:** the only phase that can't simply be opt-in: an encrypted payload on
+  the current event type breaks every consumer and changes the outbox content. Publish
+  the encrypted event as a new event version or topic next to the current one (minor), or
+  bring `v3.0.0` forward.
 - **Learn:** symmetric for bulk data, asymmetric for key distribution; KMS as KEK holder;
   certificate-addressed recipients (CMS) vs key-addressed recipients (JOSE).
 
@@ -463,6 +501,9 @@ Progress:
 - MySQL: `require_secure_transport`, `mysql.RegisterTLSConfig` in `pkg/database/gorm`,
   `canal.Config.TLSConfig` in the binlog source, `REQUIRE X509` users (cert-based login).
 - Redis: TLS port + ACL user for the relay state store.
+- **Compatibility:** configs without TLS or with password-only users stop connecting
+  once the server requires TLS / X.509. TLS keys are optional in the YAML files and the
+  servers keep accepting the current connections; required in `v3.0.0`.
 - **Learn:** validating server identity for infrastructure, cert-based DB auth.
 
 ### Phase 9 — Secrets & key management (S)
@@ -471,6 +512,9 @@ Progress:
   leave the vault.
 - Design `pkg/security/signing` around `crypto.Signer` so the key backend (file, Vault
   Transit, PKCS#11/SoftHSM, TPM) is swappable without touching callers.
+- **Compatibility:** removing `dbPassword` and similar keys breaks existing config files.
+  They stay as a deprecated fallback when no secret store is configured; removed in
+  `v3.0.0`.
 - **Learn:** key custody, least privilege, audit, rotation.
 
 ### Phase 10 — Lifecycle & failure drills
@@ -482,6 +526,8 @@ Progress:
 
 ### Optional Phase 11 — Workload identity (SPIFFE/SPIRE)
 - Replace hand-issued service certs with SPIFFE SVIDs; authorise by SPIFFE ID.
+- **Compatibility:** rejecting certificates without a SPIFFE ID breaks the Phase 4/5
+  client certificates; both identity formats are accepted until `v3.0.0`.
 
 ### Optional Phase 12 — Hardware-bound keys with a (virtual) TPM
 - Setup: `swtpm` container exposing a TPM 2.0 socket; `go-tpm-tools` client.
@@ -528,3 +574,6 @@ Progress:
 7. ~~How to switch between certificate sources?~~ **Decided:** one target,
    `make dev-certs CERTS_SOURCE=chain|self-signed|mkcert|step-ca`; no more sources are
    planned ([ADR 0016](../adr/0016-certificate-sources-share-one-file-contract.md)).
+8. ~~How to version the phases?~~ **Decided:** `v2.0.0` when Phase 2 is finished, one
+   minor per later phase with opt-in security, secure defaults in `v3.0.0`
+   ([ADR 0017](../adr/0017-versioning-public-api-and-release-per-phase.md)).
