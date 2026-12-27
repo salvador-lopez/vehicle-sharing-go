@@ -15,7 +15,7 @@ new test fail, restore it.
 Tests go through the exported API, and every exported function is tested with all its
 cases, even when the behaviour lives in private code shared with other functions. Cases
 already covered by that shared code are added as regression cases after the function's
-own cycles.
+own cycles, each with its mutation check.
 
 ## Kinds of tests
 

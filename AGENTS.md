@@ -23,6 +23,7 @@ All development **must** follow a strict Red → Green → Refactor cycle. Never
 
 - Tests always go through the exported API. Each exported function must be tested with **all** its cases (success and every error), even when the behaviour lives in private code shared with other exported functions. Never rely on another function's tests to cover it.
 - Cases already provided by shared code would pass as soon as they are written, so they are not Red steps. Add them as **regression cases** once the function's own Red → Green → Refactor cycles are done: run them, confirm they pass, and stop for review like any other step.
+- Every regression case needs a **mutation check**, which replaces the Red step: temporarily break the production code that provides the behaviour (e.g. remove the validation, change the wrapped error message), run the case and confirm it fails for that reason, then restore the code and confirm everything is green again. Report each mutation and its failure. Never commit a mutation.
 
 ### Never write code that no test requires
 
