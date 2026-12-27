@@ -3,6 +3,17 @@
 Every configuration has a `make` equivalent, so services and test suites can be run from
 GoLand or from the terminal with the same working directory, flags and environment.
 
+The `Makefile` is the source of truth (the docs use it); the configurations are an IDE
+convenience on top. Which kind a configuration is depends on what GoLand adds:
+
+- **Native Go configurations** (Go Test, Go Application) when GoLand adds something `make`
+  can't: the test tree, rerun failed tests, Coverage and Debug for test suites; Debug with
+  breakpoints for services. They repeat the flags and environment of their `make` target,
+  so change both together.
+- **Makefile target configurations** (Makefile plugin, bundled with GoLand) when it adds
+  nothing: generators, Docker checks, mutation sweeps. They call the target, so nothing is
+  repeated.
+
 ## Services (folder `inventory/vehicles`)
 
 All run from `app/inventory`, the same directory the `make` targets use.
@@ -72,3 +83,17 @@ and two Gremlins runs would compete for the CPU and, for integration, share the 
 databases. Sweeps of some packages (`MODULE=... PKG=...`) and the manual per-case check
 stay on the command line; see
 [docs/howto/mutation-testing.md](../docs/howto/mutation-testing.md).
+
+## Task configs (folder `tasks`)
+
+Makefile target configurations that run the root `Makefile` from the project root.
+
+| Configuration | `make` target | Notes |
+|---------------|---------------|-------|
+| `mock-gen` | `make mock-gen` | Regenerates the mocks of every module |
+| `goa-gen` | `make goa-gen` | Regenerates the goa code of `app/inventory` |
+| `swaggo-gen` | `make swaggo-gen` | Regenerates the swaggo OpenAPI docs |
+| `dev-certs` | `make dev-certs` | Needed before a `-secure` service config; for `CERTS_SOURCE=self-signed`, add it to the configuration's arguments |
+| `docs-check` | `make docs-check` | Needs Docker |
+| `sniffer` | `make sniffer` | Builds the eavesdropping demo image; needs Docker |
+

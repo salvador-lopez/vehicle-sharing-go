@@ -61,8 +61,10 @@ for the full mapping):
   [gin](../../.run/inventory/vehicles/rest-api-gin.run.xml), each with a `-secure` variant
 - [Domain event consumer (Kafka)](../../.run/inventory/vehicles/domain-event-consumer-kafka.run.xml)
 - [Message relay (MySQL binlog)](../../.run/inventory/vehicles/message-relay-mysql-binlog.run.xml)
-- Unit and integration tests
+- Unit, integration and mutation tests
+- Tasks: `mock-gen`, `goa-gen`, `swaggo-gen`, `dev-certs`, `docs-check`, `sniffer`
 
 Service configurations run from `app/inventory`, like the `make` targets, so the default
-`certs/` and YAML paths resolve. They don't create missing files: run `make dev-certs`
-before a `-secure` config, and create the YAML files once (or run the `make` target once).
+`certs/` and YAML paths resolve. They don't create missing files: run `make dev-certs` (or
+the `dev-certs` config) before a `-secure` config, and create the YAML files once (or run
+the `make` target once).
