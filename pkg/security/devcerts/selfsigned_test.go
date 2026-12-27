@@ -63,6 +63,14 @@ func TestWriteSelfSignedFails(t *testing.T) {
 			errMsg:     "issuing self-signed server certificate: common name must not be empty",
 		},
 		{
+			// x509/asn1 rejects it with an unexported error, so only its message can be asserted.
+			name:       "certificate creation rejects a non UTF-8 common name",
+			outDir:     t.TempDir(),
+			commonName: "\xff\xfe",
+			dnsNames:   []string{serverDNSName},
+			errMsg:     "issuing self-signed server certificate: creating server certificate: asn1: string not valid UTF-8",
+		},
+		{
 			name:       "no DNS names",
 			outDir:     t.TempDir(),
 			commonName: serverCommonName,
@@ -83,7 +91,9 @@ func TestWriteSelfSignedFails(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			err := devcerts.WriteSelfSigned(tt.outDir, tt.commonName, tt.dnsNames)
 
-			require.ErrorIs(t, err, tt.err)
+			if tt.err != nil {
+				require.ErrorIs(t, err, tt.err)
+			}
 			require.EqualError(t, err, tt.errMsg)
 		})
 	}
