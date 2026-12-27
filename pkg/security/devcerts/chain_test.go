@@ -39,6 +39,7 @@ func TestWriteChain(t *testing.T) {
 func TestWriteChainFails(t *testing.T) {
 	missingDir := filepath.Join(t.TempDir(), "missing")
 	serverCertBlocked := dirBlocking(t, devcerts.ServerCertFile)
+	serverKeyBlocked := dirBlocking(t, devcerts.ServerKeyFile)
 
 	tests := []struct {
 		name     string
@@ -67,6 +68,13 @@ func TestWriteChainFails(t *testing.T) {
 			dnsNames: []string{serverDNSName},
 			err:      syscall.EISDIR,
 			errMsg:   "writing server.crt: open " + filepath.Join(serverCertBlocked, devcerts.ServerCertFile) + ": is a directory",
+		},
+		{
+			name:     "server key cannot be written",
+			outDir:   serverKeyBlocked,
+			dnsNames: []string{serverDNSName},
+			err:      syscall.EISDIR,
+			errMsg:   "writing server.key: open " + filepath.Join(serverKeyBlocked, devcerts.ServerKeyFile) + ": is a directory",
 		},
 	}
 	for _, tt := range tests {
