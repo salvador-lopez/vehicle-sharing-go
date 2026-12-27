@@ -1,0 +1,45 @@
+//go:build unit
+
+package pki_test
+
+import (
+	"crypto/x509"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"vehicle-sharing-go/pkg/security/pki"
+)
+
+func TestNewSelfSignedServerCert(t *testing.T) {
+	dnsNames := []string{serverCommonName, serverDNSName}
+
+	server := requireIssuedNow(t, func() (*pki.Leaf, error) {
+		return pki.NewSelfSignedServerCert(serverCommonName, dnsNames, validity)
+	}, leafCert)
+
+	cert := server.Certificate
+	expected := certFields{
+		SubjectCommonName:     serverCommonName,
+		IssuerCommonName:      serverCommonName,
+		IsCA:                  false,
+		BasicConstraintsValid: true,
+		KeyUsage:              x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		DNSNames:              dnsNames,
+		Validity:              validity,
+	}
+	require.Equal(t, expected, fieldsOf(cert))
+	require.Equal(t, cert.PublicKey, server.Signer.Public(), "signer must hold the certificate's private key")
+	require.NoError(t, cert.CheckSignature(cert.SignatureAlgorithm, cert.RawTBSCertificate, cert.Signature), "a self-signed certificate is signed with its own key")
+
+	pinned := x509.NewCertPool()
+	pinned.AddCert(cert)
+	_, err := cert.Verify(x509.VerifyOptions{
+		Roots:       pinned,
+		DNSName:     serverDNSName,
+		KeyUsages:   []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		CurrentTime: cert.NotBefore,
+	})
+	require.NoError(t, err, "a self-signed server certificate must validate when the client pins it")
+}

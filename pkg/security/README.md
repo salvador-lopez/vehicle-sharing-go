@@ -4,7 +4,7 @@ Reusable security building blocks for the vehicle-sharing services.
 
 | Package | Purpose |
 |---------|---------|
-| [`pki`](pki) | Issue root/intermediate CAs and server/client leaf certificates; PEM encoding of chains and PKCS#8 keys. |
+| [`pki`](pki) | Issue root/intermediate CAs and server/client leaf certificates (`ca.go`), self-signed server certificates for pinning (`selfsigned.go`); PEM encoding of chains and PKCS#8 keys. |
 | [`devcerts`](devcerts) | Write a development root CA, a server chain (leaf + intermediate) and its key to disk. Used by `app/inventory/cmd/devcerts`. |
 | [`tlsconfig`](tlsconfig) | Server `*tls.Config` loaded from PEM files: TLS 1.3 minimum, hot reload (`Reload`, `ReloadOn`). |
 
