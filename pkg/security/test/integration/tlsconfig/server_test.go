@@ -21,26 +21,38 @@ import (
 const serverDNSName = "inventory-api.vehicle-sharing.local"
 
 func TestNewServer(t *testing.T) {
-	serverWithIntermediate := func(t *testing.T, root *pki.CA) (string, string) {
+	issuedByRoot := func(t *testing.T) (string, string, *x509.Certificate) {
+		root := newRootCA(t, "Root CA")
+		certFile, keyFile := serverIssuedByRoot(t, root)
+		return certFile, keyFile, root.Certificate
+	}
+	issuedByIntermediate := func(t *testing.T) (string, string, *x509.Certificate) {
+		root := newRootCA(t, "Root CA")
 		intermediate := newIntermediateCA(t, root)
-		return writeServerFiles(t, newServerCert(t, intermediate), intermediate.Certificate)
+		certFile, keyFile := writeServerFiles(t, newServerCert(t, intermediate), intermediate.Certificate)
+		return certFile, keyFile, root.Certificate
+	}
+	selfSignedAndPinned := func(t *testing.T) (string, string, *x509.Certificate) {
+		server := newSelfSignedServerCert(t)
+		certFile, keyFile := writeServerFiles(t, server)
+		return certFile, keyFile, server.Certificate
 	}
 
 	tests := []struct {
-		name             string
-		writeServerFiles func(t *testing.T, root *pki.CA) (certFile, keyFile string)
+		name  string
+		serve func(t *testing.T) (certFile, keyFile string, trusted *x509.Certificate)
 	}{
-		{name: "server issued by the root", writeServerFiles: serverIssuedByRoot},
-		{name: "server issued by an intermediate sent in the chain", writeServerFiles: serverWithIntermediate},
+		{name: "server issued by the root", serve: issuedByRoot},
+		{name: "server issued by an intermediate sent in the chain", serve: issuedByIntermediate},
+		{name: "self-signed server pinned by the client", serve: selfSignedAndPinned},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			root := newRootCA(t, "Root CA")
-			certFile, keyFile := tt.writeServerFiles(t, root)
+			certFile, keyFile, trusted := tt.serve(t)
 
 			url, _ := startServer(t, certFile, keyFile)
 
-			resp, err := newClient(clientConfig(root)).Get(url)
+			resp, err := newClient(clientConfig(trusted)).Get(url)
 			require.NoError(t, err)
 			t.Cleanup(func() { _ = resp.Body.Close() })
 			require.Equal(t, http.StatusOK, resp.StatusCode)
@@ -54,23 +66,23 @@ func TestNewServerRejected(t *testing.T) {
 	}
 
 	trustingRoot := func(_ *testing.T, root *pki.CA) *tls.Config {
-		return clientConfig(root)
+		return clientConfig(root.Certificate)
 	}
 	trustingOtherRoot := func(t *testing.T, _ *pki.CA) *tls.Config {
-		return clientConfig(newRootCA(t, "Other Root CA"))
+		return clientConfig(newRootCA(t, "Other Root CA").Certificate)
 	}
 	twoHoursExpired := func(_ *testing.T, root *pki.CA) *tls.Config {
-		config := clientConfig(root)
+		config := clientConfig(root.Certificate)
 		config.Time = func() time.Time { return time.Now().Add(2 * time.Hour) }
 		return config
 	}
 	forOtherHostname := func(_ *testing.T, root *pki.CA) *tls.Config {
-		config := clientConfig(root)
+		config := clientConfig(root.Certificate)
 		config.ServerName = "fleet-api.vehicle-sharing.local"
 		return config
 	}
 	tls12Only := func(_ *testing.T, root *pki.CA) *tls.Config {
-		config := clientConfig(root)
+		config := clientConfig(root.Certificate)
 		config.MaxVersion = tls.VersionTLS12
 		return config
 	}
@@ -157,7 +169,7 @@ func TestServerReload(t *testing.T) {
 			if tt.servesRenewed {
 				want = renewed
 			}
-			resp, err := newClient(clientConfig(root)).Get(url)
+			resp, err := newClient(clientConfig(root.Certificate)).Get(url)
 			require.NoError(t, err)
 			t.Cleanup(func() { _ = resp.Body.Close() })
 			require.Equal(t, want.Certificate.SerialNumber, resp.TLS.PeerCertificates[0].SerialNumber)
@@ -181,9 +193,11 @@ func startServer(t *testing.T, certFile, keyFile string) (url string, server *tl
 	return srv.URL, server
 }
 
-func clientConfig(root *pki.CA) *tls.Config {
+// clientConfig trusts only the given certificate: a root CA, or a pinned self-signed
+// server certificate.
+func clientConfig(trusted *x509.Certificate) *tls.Config {
 	roots := x509.NewCertPool()
-	roots.AddCert(root.Certificate)
+	roots.AddCert(trusted)
 	return &tls.Config{RootCAs: roots, ServerName: serverDNSName}
 }
 
@@ -208,6 +222,13 @@ func newIntermediateCA(t *testing.T, root *pki.CA) *pki.CA {
 func newServerCert(t *testing.T, issuer *pki.CA) *pki.Leaf {
 	t.Helper()
 	server, err := issuer.NewServerCert("inventory-api", []string{serverDNSName}, time.Hour)
+	require.NoError(t, err)
+	return server
+}
+
+func newSelfSignedServerCert(t *testing.T) *pki.Leaf {
+	t.Helper()
+	server, err := pki.NewSelfSignedServerCert("inventory-api", []string{serverDNSName}, time.Hour)
 	require.NoError(t, err)
 	return server
 }
