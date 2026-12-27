@@ -27,15 +27,30 @@ integration-test: export MYSQL_PORT=$(mysqlPort)
 integration-test: goa-gen-vehicle mock-gen
 	@CGO_ENABLED=1 go test ./... -tags=integration -p 1 -race
 
-# Dev TLS certificates: generated only when missing. Delete certs/ to regenerate.
-dev-certs: certs/server.crt
+# Dev TLS certificates in certs/ (ca.crt, server.crt, server.key). CERTS_SOURCE chooses who
+# issues them:
+#   chain        root CA -> intermediate -> server; clients trust the root
+#   self-signed  self-signed server certificate; clients pin it (ca.crt is the same file)
+# They are generated only when missing or when CERTS_SOURCE changes, so clients can keep
+# their ca.crt. Delete certs/ to regenerate.
+CERTS_SOURCE ?= chain
+CERTS_CN := inventory-api
+CERTS_DNS := localhost,inventory-api.vehicle-sharing.local
 
-certs/server.crt:
-	mkdir -p certs
-	go run ./cmd/devcerts \
-		--out certs \
-		--cn inventory-api \
-		--dns localhost,inventory-api.vehicle-sharing.local
+dev-certs: certs/.source-$(CERTS_SOURCE)
+
+certs/.source-chain:
+	rm -rf certs && mkdir certs
+	go run ./cmd/devcerts --out certs --cn $(CERTS_CN) --dns $(CERTS_DNS)
+	touch $@
+
+certs/.source-self-signed:
+	rm -rf certs && mkdir certs
+	go run ./cmd/devcerts --self-signed --out certs --cn $(CERTS_CN) --dns $(CERTS_DNS)
+	touch $@
+
+certs/.source-%:
+	$(error unknown CERTS_SOURCE '$*': use chain or self-signed)
 
 # OPENAPI 3 Generation approaches:
 

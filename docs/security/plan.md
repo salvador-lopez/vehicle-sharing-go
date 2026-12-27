@@ -221,8 +221,8 @@ Existing packages are marked with ✅; the rest are planned.
 pkg/security/
   pki/           # ✅ issue root/intermediate CAs, server/client leaves and self-signed
                  #    server certificates; PEM encoding
-  devcerts/      # ✅ write a dev root + server chain + key to disk (used by inventory-devcerts)
-                 #    planned: self-signed server certificate (pinning)
+  devcerts/      # ✅ write ca.crt, server.crt and server.key: a dev root + server chain
+                 #    (WriteChain) or a self-signed certificate to pin (WriteSelfSigned)
   tlsconfig/     # ✅ server and client *tls.Config from PEM files, TLS 1.3, hot reload
                  #    planned: client/mTLS configs, CertPool helpers
   signing/       # Signer / Verifier interfaces (Ed25519/ECDSA, x509-chain-aware verifier)
@@ -269,14 +269,14 @@ Each phase = **Attack demo** (see the problem) → **Fix** (TDD) → **Break it 
   intermediate) and `server.key` once (`make dev-certs`); services only read them. With
   `--secure` and missing files the server **fails fast** — never falls back to plain HTTP
   (silent downgrade). The secure run targets depend on the files, so they are generated
-  only when missing and the root stays stable for clients.
+  only when missing or when the source changes, and the root stays stable for clients.
 - **Certificate sources, built and wired, not just compared.** Services only read three
   PEM files through `tlsconfig`: `ca.crt` (what clients trust), `server.crt` (leaf +
   intermediates) and `server.key`. Who produces them is interchangeable, so each source
   below writes the same files to `app/inventory/certs` and is verified by running the
   rest-api with `--secure` and calling it (curl, `tlsconfig.NewClient`). No service code
   changes when switching sources.
-  1. **devcerts (current)** — a private PKI built in Go with `pki`, offline and in one
+  1. **chain (`devcerts.WriteChain`, the default)** — a private PKI built in Go with `pki`, offline and in one
      shot: self-signed root → intermediate → server leaf. Only the *root* is
      self-signed (every root is); the server certificate is not. The CA keys live only
      in memory and are discarded, so it can't renew under the same root.
@@ -300,10 +300,11 @@ Each phase = **Attack demo** (see the problem) → **Fix** (TDD) → **Break it 
      clients don't change. Learn: a CA as a running service, and short lifetimes that
      force automation. Phase 3 extends it to every component.
   - Switching: a single Makefile target selecting the source,
-    `make dev-certs CERTS_SOURCE=devcerts|self-signed|mkcert|step-ca` (default
-    `devcerts`), recorded in an ADR together with the shared file contract. Code changes
-    (`pki`, `devcerts`, `tlsconfig`) follow the TDD workflow; Makefile targets and
-    compose services are verified manually.
+    `make dev-certs CERTS_SOURCE=chain|self-signed|mkcert|step-ca` (default `chain`),
+    recorded in [ADR 0016](../adr/0016-certificate-sources-share-one-file-contract.md)
+    together with the shared file contract. Code changes (`pki`, `devcerts`,
+    `tlsconfig`) follow the TDD workflow; Makefile targets and compose services are
+    verified manually.
 - **Public CA certificate — theoretical only** (no public domain available):
   - *Theory:* how a real issuance would work — ACME account, order, domain-control
     challenge (HTTP-01 / TLS-ALPN-01 / DNS-01), CSR, issued chain, 90-day validity and
@@ -347,11 +348,12 @@ Progress:
   - [x] Document what `pki` and `devcerts` build today (private PKI, self-signed root only)
   - [x] Self-signed server certificate in `pki` (`NewSelfSignedServerCert`, `CA:FALSE`) +
     TLS tests: pinned by the client, and a certificate forged with its key is rejected
-  - [ ] Self-signed output in `devcerts` + `inventory-devcerts --self-signed`
+  - [x] Self-signed output in `devcerts` (`WriteSelfSigned`) + `inventory-devcerts --self-signed`
   - [ ] mkcert (Makefile target, isolated `CAROOT`, optional `mkcert -install`)
   - [ ] step-ca in docker-compose + issuance target + renewal daemon sending `SIGHUP`
   - [ ] `tlsconfig` accepts SEC1 keys (step-ca) — test
-  - [ ] Source selection (`make dev-certs CERTS_SOURCE=...`) + ADR + how-to
+  - [x] Source selection (`make dev-certs CERTS_SOURCE=chain|self-signed`) + ADR 0016 + how-to
+  - [ ] Add `mkcert` and `step-ca` to `CERTS_SOURCE`
 - [ ] Optional: Pebble ACME flow
 
 ### Phase 3 — Private CA with step-ca + short-lived certs
@@ -524,4 +526,5 @@ Progress:
    **Decided:** no domain → public CA issuance is theoretical; practised locally with
    Pebble / step-ca ACME and by inspecting existing public certificates.
 7. ~~How to switch between certificate sources?~~ **Decided:** one target,
-   `make dev-certs CERTS_SOURCE=...`; no more sources are planned.
+   `make dev-certs CERTS_SOURCE=chain|self-signed|mkcert|step-ca`; no more sources are
+   planned ([ADR 0016](../adr/0016-certificate-sources-share-one-file-contract.md)).

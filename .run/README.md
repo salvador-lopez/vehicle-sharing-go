@@ -17,7 +17,8 @@ All run from `app/inventory`, the same directory the `make` targets use.
 
 The `make` targets also create missing prerequisites; the IDE configurations don't:
 
-- `-secure` configs need `certs/server.crt` and `certs/server.key`: run `make dev-certs`.
+- `-secure` configs need `certs/server.crt` and `certs/server.key`: run `make dev-certs`
+  (optionally `CERTS_SOURCE=self-signed`).
 - The message relay and the consumer need their YAML file: copy it from `*.yaml.dist` or
   run the `make` target once.
 

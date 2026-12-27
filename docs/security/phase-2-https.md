@@ -10,7 +10,8 @@ How to run it: [howto/https-dev-certificates.md](../howto/https-dev-certificates
 |-------|-------|--------------|
 | PEM encoding | `pkg/security/pki` | `EncodeCertificatesPEM` (leaf first, then intermediates), `EncodePrivateKeyPEM` (PKCS#8) |
 | Self-signed server certificate | `pki.NewSelfSignedServerCert` | Signed with its own key, for clients that pin it; `CA:FALSE`, so its key can't issue certificates for other names |
-| Dev certificates | `pkg/security/devcerts`, `app/inventory/cmd/devcerts`, `make dev-certs` | Root (365d) → intermediate (180d) → server (90d); writes `ca.crt`, `server.crt` (leaf + intermediate), `server.key` (0600) |
+| Dev certificates | `pkg/security/devcerts`, `app/inventory/cmd/devcerts`, `make dev-certs` | Writes `ca.crt`, `server.crt`, `server.key` (0600). `WriteChain`: root (365d) → intermediate (180d) → server (90d). `WriteSelfSigned` (`--self-signed`): a self-signed server certificate (90d), also written as `ca.crt` for clients to pin |
+| Source selection | `make dev-certs CERTS_SOURCE=chain\|self-signed` | Same files whatever the source; regenerated only when missing or when the source changes ([ADR 0016](../adr/0016-certificate-sources-share-one-file-contract.md)) |
 | TLS server config | `pkg/security/tlsconfig` | `NewServer(certFile, keyFile)`: TLS 1.3 minimum, certificate served through `GetCertificate` |
 | TLS client config | `tlsconfig.NewClient(caFile)` | TLS 1.3 minimum; system roots without `caFile`, only the private root with it ([ADR 0015](../adr/0015-private-root-replaces-system-roots.md)) |
 | Hot reload | `tlsconfig.Server.Reload`, `ReloadOn` | Swaps the certificate atomically; a failed reload (key mismatch, expired certificate) keeps the current one |
@@ -33,13 +34,34 @@ flowchart LR
 - Only the **root** is self-signed, as every root is. Clients trust the root (`ca.crt`),
   and the server sends its leaf plus the intermediate (`server.crt`).
 - With a **self-signed server certificate** the leaf is its own issuer and clients trust
-  that exact certificate (pinning). `pki.NewSelfSignedServerCert` builds it; writing it
-  with `devcerts` is next.
+  that exact certificate (pinning). `pki.NewSelfSignedServerCert` builds it and
+  `devcerts.WriteSelfSigned` writes it (see below).
 - The keys of both CAs live only in memory and are discarded after writing the files:
   nothing can issue another certificate under the same root, so a renewal needs a new
   root and every client has to trust the new `ca.crt`.
 - All keys are ECDSA P-256 with random 128-bit serials; `pki` rejects an empty common
   name, a non-positive validity and a certificate that would outlive its issuer.
+
+### Pinning a self-signed certificate: every renewal reaches every client
+
+With `make dev-certs CERTS_SOURCE=self-signed`, `server.crt` and `ca.crt` are the same
+certificate: `CN=inventory-api`, issuer itself, `CA:FALSE`, only `digitalSignature`. The
+server sends just that one certificate, and `openssl verify -CAfile certs/ca.crt` accepts
+it because the client trusts that exact certificate, not an issuer.
+
+We ran the gin rest-api with `--secure` on it:
+
+| Step | Result |
+|------|--------|
+| `curl --cacert certs/ca.crt` | Handshake OK |
+| `curl` without `--cacert` | Fails, exit 60: not in the OS trust store |
+| New self-signed certificate + `SIGHUP` to the running server | `reloaded TLS certificate` |
+| `curl` with the **old** `ca.crt` | Fails, exit 60 |
+| `curl` with the **new** `ca.crt` | Handshake OK |
+
+Renewing a pinned certificate is the same as replacing a root: every client has to get
+the new file. With `chain` that only happens when the root changes. With step-ca
+(still to do), renewal keeps the root, so clients don't change at all.
 
 ## Attack demo: what an eavesdropper sees
 
@@ -149,5 +171,5 @@ trusted" instead of `x509.UnknownAuthorityError`.
 ## Still to do
 
 See the progress checklist in the [plan](plan.md#phase-2--https-for-the-rest-api-hop-1-server-auth):
-certificate sources (devcerts, self-signed, mkcert, step-ca) built and wired to the
-rest-api through the same files.
+the mkcert and step-ca certificate sources, wired to the rest-api through the same files
+and added to `CERTS_SOURCE`.

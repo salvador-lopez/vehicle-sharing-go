@@ -6,23 +6,32 @@ Background: [Phase 2 notes](../security/phase-2-https.md). Commands run from
 ## 1. Generate the certificates
 
 ```bash
-make dev-certs
+make dev-certs                            # CERTS_SOURCE=chain, the default
+make dev-certs CERTS_SOURCE=self-signed   # a self-signed certificate that clients pin
 ```
 
-It runs `inventory-devcerts` only when `certs/server.crt` is missing, so the root stays
-stable for your clients. `certs/` is gitignored.
+Every source writes the same files, so the rest of this guide doesn't change
+([ADR 0016](../adr/0016-certificate-sources-share-one-file-contract.md)). `certs/` is
+gitignored.
 
-| File | Content |
-|------|---------|
-| `certs/ca.crt` | Dev root CA (365 days) — what clients trust |
-| `certs/server.crt` | Server leaf (90 days) + intermediate (180 days), leaf first |
-| `certs/server.key` | Server private key, PKCS#8, mode `0600` |
+| File | `chain` | `self-signed` |
+|------|---------|---------------|
+| `certs/ca.crt` (what clients trust) | Dev root CA (365 days) | The server certificate itself |
+| `certs/server.crt` | Server leaf (90 days) + intermediate (180 days), leaf first | Self-signed server certificate (90 days) |
+| `certs/server.key` | Server private key, PKCS#8, mode `0600` | Same |
 
 The server certificate is valid for `localhost` and `inventory-api.vehicle-sharing.local`.
-To regenerate, delete `certs/` and run `make dev-certs` again. For other names:
+
+The files are generated only when they are missing or when `CERTS_SOURCE` changes, so
+your clients keep a stable `ca.crt`. Make decides this with a marker file,
+`certs/.source-<source>`: if the marker for the selected source exists, nothing is
+regenerated. Make only checks the marker, not the certificate files, so deleting a single
+file doesn't trigger a regeneration. To regenerate with the same source, delete the whole
+`certs/` directory and run `make dev-certs` again. Any regeneration replaces `ca.crt`, so
+clients have to trust the new one. For other names:
 
 ```bash
-go run ./cmd/devcerts --out certs --cn inventory-api --dns localhost,my-host.local
+go run ./cmd/devcerts [--self-signed] --out certs --cn inventory-api --dns localhost,my-host.local
 ```
 
 ## 2. Run with `--secure`
@@ -40,7 +49,7 @@ Missing or invalid files stop the service; it never falls back to plain HTTP.
 curl --cacert certs/ca.crt -i https://localhost:8088/api/inventory/vehicles/cars/9a3d6c2e-3f1b-4b6e-9d8a-0f2c1e5b7a41
 ```
 
-- Without `--cacert`, curl fails: the dev root isn't in the OS trust store.
+- Without `--cacert`, curl fails: `ca.crt` isn't in the OS trust store.
 - The response includes `Strict-Transport-Security: max-age=300` (change it with
   `--hsts-max-age`). Browsers apply it to **every port** of `localhost`, so keep it short.
 - `curl --tls-max 1.2 ...` fails: the server requires TLS 1.3.
@@ -76,8 +85,10 @@ openssl s_client -connect localhost:8088 -CAfile certs/ca.crt </dev/null 2>/dev/
   | openssl x509 -noout -serial
 ```
 
-`devcerts` doesn't keep the CA key, so it can't renew under the same root: a renewal
-with `devcerts` also needs clients to use the new `ca.crt`.
+Neither source can renew without changing what clients trust: `chain` doesn't keep the
+CA key, so a renewal needs a new root, and a new self-signed certificate is a new pin. In
+both cases clients that keep the old `ca.crt` fail (curl exits with 60) until they get
+the new one.
 
 ## 5. See what an eavesdropper sees
 

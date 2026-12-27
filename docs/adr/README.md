@@ -20,3 +20,4 @@ Format: Status, Context, Decision, Consequences ([ADR 0001](0001-record-architec
 | 0013 | [Mermaid for diagrams](0013-mermaid-for-diagrams.md) | Accepted |
 | 0014 | [Hand-written JSON Schemas for REST response contracts](0014-json-schema-rest-contracts.md) | Accepted |
 | 0015 | [Clients trust either the system roots or the private root, never both](0015-private-root-replaces-system-roots.md) | Accepted |
+| 0016 | [Certificate sources share one file contract and are selected with CERTS_SOURCE](0016-certificate-sources-share-one-file-contract.md) | Accepted |
