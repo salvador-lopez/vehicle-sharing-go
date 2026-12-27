@@ -13,7 +13,9 @@ already propagated), a **mutation check** replaces the Red step: break the code,
 new test fail, restore it.
 
 Tests go through the exported API, and every exported function is tested with all its
-cases, even when the behaviour lives in private code shared with other functions. Cases
+cases, even when the behaviour lives in private code shared with other functions of the
+same package. Behaviour from another package is tested there; the caller only tests that
+it propagates the error, with one case. Cases
 already covered by that shared code are added as regression cases after the function's
 own cycles, each with its mutation check.
 
