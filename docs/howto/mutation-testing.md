@@ -39,43 +39,58 @@ step is visible in the review.
 
 Report the diff, the failure and the empty diff after restoring.
 
-## 2. Sweep a package with Gremlins
+## 2. Sweep packages with Gremlins
 
-[Gremlins](https://github.com/go-gremlins/gremlins) mutates the package and runs its tests
-once per mutant. The Makefiles run the pinned version (`v0.10.2`) with `go run`, so
-nothing needs to be installed.
+[Gremlins](https://github.com/go-gremlins/gremlins) mutates the packages and runs their
+tests once per mutant. The Makefiles run the pinned version (`v0.10.2`) with `go run`, so
+nothing needs to be installed. Every target generates mocks (and goa code in
+`app/inventory`) first.
 
-From the project root:
+### Every module (end of a phase)
+
+From the project root, like `make unit-test` and `make integration-test`:
+
+```bash
+make mutation-test                            # pkg, then app/inventory, unit tests (~1 min)
+make mutation-test MUTATION_TAGS=integration  # integration-covered packages (~1 min, needs the infrastructure)
+```
+
+- The unit run mutates `./...` of each module.
+- The integration run mutates the packages listed in `MUTATION_INTEGRATION_PKGS` in each
+  module's `Makefile`: the packages tested by `test/integration/...`. Add a package there
+  when you add an integration suite for it.
+- Never mutated: generated code (goa `gen/`, `*_mock.go`), test helpers (`test/`), and in
+  `app/inventory` the cobra glue (`cmd/**/cmd/`) and `main.go`, which `AGENTS.md` leaves
+  to manual verification.
+- The full `app/inventory` unit run also skips `MUTATION_INTEGRATION_PKGS`: those
+  packages only have integration tests, so the integration run covers them.
+
+### Some packages (Refactor stop)
 
 ```bash
 make mutation-test MODULE=pkg PKG=./security/pki
 make mutation-test MODULE=pkg PKG="./security/pki ./security/devcerts"
 make mutation-test MODULE=app/inventory PKG=./internal/vehicle/command
-```
-
-From a module, without `MODULE`: `make mutation-test PKG=./security/pki`.
-
-`PKG` is relative to the module and accepts several packages and `/...` patterns. The
-target generates mocks (and goa code in `app/inventory`) first.
-
-### Integration scopes
-
-Packages covered by integration tests (`database/`, `tlsconfig`) are mutated while the
-tests in `test/integration/...` run. Start the [infrastructure](dev-environment.md) first:
-
-```bash
 make mutation-test MODULE=pkg PKG=./security/tlsconfig MUTATION_TAGS=integration
-make mutation-test MODULE=app/inventory PKG=./internal/vehicle/database/gorm MUTATION_TAGS=integration
 ```
 
-With `MUTATION_TAGS=integration`, the tests of the packages that depend on `PKG` also run
-(`--cross-package`) and coverage is measured on `PKG` (`--coverpkg`). Unit runs don't do
-this: a mutant of `pki` must be killed by the `pki` tests, not by the `devcerts` ones.
+`PKG` is relative to the module and accepts several packages and `/...` patterns. From a
+module directory, drop `MODULE`: `make mutation-test PKG=./security/pki`.
 
-List only packages that integration tests cover. Their unit tests don't run with the
-`integration` tag, so a package swept this way only by accident (e.g. `pki`, used by the
-`tlsconfig` integration tests to build certificates) reports `LIVED` mutants that its unit
-tests do kill.
+### Integration runs
+
+With `MUTATION_TAGS=integration`, the tests of the packages that depend on the mutated
+ones also run (`--cross-package`), so the tests in `test/integration/...` can kill them,
+and coverage is measured on the mutated packages (`--coverpkg`). Unit runs don't do this:
+a mutant of `pki` must be killed by the `pki` tests, not by the `devcerts` ones.
+
+- Only mutate packages that integration tests cover. Their unit tests don't run with the
+  `integration` tag, so a package swept this way only by accident (e.g. `pki`, used by
+  the `tlsconfig` integration tests to build certificates) reports `LIVED` mutants that
+  its unit tests do kill.
+- In `pkg`, unit tests are mandatory and integration tests optional: read both runs
+  together. A mutant `NOT COVERED` by the integration run but `KILLED` by the unit run is
+  fine (e.g. `database/gorm` `IsDuplicateEntryErr`).
 
 ### Reading the report
 

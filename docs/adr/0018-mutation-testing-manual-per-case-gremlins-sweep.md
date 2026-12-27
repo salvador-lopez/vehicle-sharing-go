@@ -40,7 +40,9 @@ original go-mutesting is archived.
 - **Package sweep: Gremlins, pinned to `v0.10.2`**, through `make mutation-test`
   (`MODULE` and `PKG` from the root; `MUTATION_TAGS=integration` for integration
   scopes). It runs at the Refactor stop on the packages the cycle changed, and at the
-  end of each phase on the packages the phase changed.
+  end of each phase on every module, like `make unit-test`: a unit run of `./...` and an
+  integration run of the packages listed in each module's `MUTATION_INTEGRATION_PKGS`.
+  Generated code, test helpers, cobra glue and `main` packages are never mutated.
 - Every `LIVED` or `NOT COVERED` mutant gets a test, or is listed with the reason it
   stays (as unreachable `return err` branches are listed for coverage). `TIMED OUT` and
   `RUN TIMED OUT` mutants are reported too: the tests caught them by hanging, which is
@@ -54,7 +56,16 @@ original go-mutesting is archived.
   cost of seconds per package.
 - Gremlins' `KILLED` doesn't prove that the function under review tests the behaviour
   itself; that still needs the per-case check.
-- Upgrading Gremlins means changing the version in both module Makefiles.
-- The `pkg/cmd` `LIVED` mutant and the binlog source `RUN TIMED OUT` mutants are open
-  follow-ups.
+- Upgrading Gremlins means changing the version in both module Makefiles, and adding an
+  integration suite means adding its package to `MUTATION_INTEGRATION_PKGS`.
+- A whole-module sweep takes about a minute per tag. Without the exclusions, 199 of the
+  218 `app/inventory` mutants were `NOT COVERED` noise (goa generated code, cobra glue,
+  integration-only packages).
+- Open follow-ups from the first full sweeps:
+  - `LIVED`: `pkg/cmd/root.go` (the "Using config file" message).
+  - `RUN TIMED OUT`: `pkg/message-relay/source/binlog/mysql/source.go` (three mutants,
+    unit and integration).
+  - `NOT COVERED` by unit tests in `app/inventory`: `cmd/vehicle/message-relay/relay`
+    (`EventHandler`, `EventMapper`, 16 mutants), `cmd/vehicle/message-relay/dispatcher/kafka`
+    (3) and `internal/vehicle/domain/vin.go` (1).
 

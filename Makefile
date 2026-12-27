@@ -10,11 +10,18 @@ integration-test:
 	$(MAKE) -C pkg integration-test
 	$(MAKE) -C app/inventory integration-test
 
-# Mutation sweep of one module's packages, e.g. make mutation-test MODULE=pkg PKG=./security/pki
-# (PKG is relative to MODULE; MUTATION_TAGS=integration is passed through).
+# Mutation sweep (Gremlins): every module, or one with MODULE (PKG relative to it), e.g.
+#   make mutation-test
+#   make mutation-test MUTATION_TAGS=integration
+#   make mutation-test MODULE=pkg PKG=./security/pki
 mutation-test:
-	@test -n "$(MODULE)" || { echo "usage: make mutation-test MODULE=pkg|app/inventory PKG=./... [MUTATION_TAGS=integration]"; exit 1; }
+ifdef MODULE
 	$(MAKE) -C $(MODULE) mutation-test
+else
+	@test -z "$(PKG)" || { echo "PKG is relative to a module: add MODULE=pkg|app/inventory"; exit 1; }
+	$(MAKE) -C pkg mutation-test
+	$(MAKE) -C app/inventory mutation-test
+endif
 
 goa-gen:
 	$(MAKE) -C app/inventory goa-gen-vehicle

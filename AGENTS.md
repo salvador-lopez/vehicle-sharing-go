@@ -49,11 +49,14 @@ Two complementary checks ([ADR 0018](docs/adr/0018-mutation-testing-manual-per-c
   3. Run only that case: `CGO_ENABLED=1 go test -tags=unit -count=1 -run 'TestX/case_name' ./path`, and show its assertion failure.
   4. Restore by reverting the edit the same way it was made (a file edit, not `git checkout`: an editor that still holds the mutation in its buffer can write it back after a checkout). Show an empty `git --no-pager diff <file>`, run the package tests green, and check `git status --short` again before committing.
   5. Report the diff and the failure in the review step.
-- **Package sweep (Gremlins)** — finds behaviour no test checks. Run `make mutation-test MODULE=pkg|app/inventory PKG=...` (add `MUTATION_TAGS=integration` for integration scopes) at the Refactor stop on the packages the cycle changed, and at the end of each phase on the packages the phase changed.
+- **Package sweep (Gremlins)** — finds behaviour no test checks.
+  - At the Refactor stop, sweep the packages the cycle changed: `make mutation-test MODULE=pkg|app/inventory PKG=...` (add `MUTATION_TAGS=integration` for packages covered by integration tests).
+  - At the end of each phase, sweep every module: `make mutation-test` and `make mutation-test MUTATION_TAGS=integration`.
   - Every `LIVED` or `NOT COVERED` mutant gets a test (through the TDD workflow), or is listed in the review with the reason it stays.
   - Report `TIMED OUT` / `RUN TIMED OUT` mutants too: the tests only caught them by hanging.
   - A `KILLED` mutant only means *some* test caught it. It never replaces the per-case check, because the killing test may belong to another function.
 - Gremlins is pinned in the module Makefiles; never install or run another version.
+- When an integration suite is added for a package, add the package to `MUTATION_INTEGRATION_PKGS` in its module's `Makefile`.
 
 ---
 
