@@ -10,7 +10,7 @@ All development **must** follow a strict Red → Green → Refactor cycle. Never
 
 2. **Green** — Write the *minimum* code required to make the failing test pass. No gold-plating. Run the tests and confirm all tests are green. **Stop and ask the user to review the implementation before proceeding.**
 
-3. **Refactor** — Clean up both the production code and the test code (remove duplication, improve naming, simplify logic). Tests must remain green throughout. **Stop and ask the user to review the refactored code before considering the task done.**
+3. **Refactor** — Clean up both the production code and the test code (remove duplication, improve naming, simplify logic). Tests must remain green throughout. Run the mutation sweep on the packages the cycle changed (see [Mutation testing](#mutation-testing)). **Stop and ask the user to review the refactored code before considering the task done.**
 
 > At every stage, wait for explicit user approval before moving to the next step.
 
@@ -24,7 +24,7 @@ All development **must** follow a strict Red → Green → Refactor cycle. Never
 - Tests always go through the exported API. Each exported function must be tested with **all** its cases (success and every error), even when the behaviour lives in private code shared with other exported functions **of the same package**. Never rely on another function's tests to cover it.
 - This doesn't extend to other packages. Behaviour that a function gets from another package (e.g. `pki` validating a common name) is tested in that package. The calling function only tests what it adds: that the error is propagated with its own context, with **one** case, not one per error of the other package.
 - Cases already provided by shared code would pass as soon as they are written, so they are not Red steps. Add them as **regression cases** once the function's own Red → Green → Refactor cycles are done: run them, confirm they pass, and stop for review like any other step.
-- Every regression case needs a **mutation check**, which replaces the Red step: temporarily break the production code that provides the behaviour (e.g. remove the validation, change the wrapped error message), run the case and confirm it fails for that reason, then restore the code and confirm everything is green again. Report each mutation and its failure. Never commit a mutation.
+- Every regression case needs a **mutation check**, which replaces the Red step: break the production code that provides the behaviour, run the case and confirm it fails for that reason, then restore the code and confirm everything is green again. Follow the manual procedure in [Mutation testing](#mutation-testing). Never commit a mutation.
 - The mutated code must still compile and the case must fail on its assertion. A build error (e.g. an import left unused by the mutation) proves nothing about the test: pick a mutation that keeps the code building, such as changing a message or a condition.
 
 ### Never write code that no test requires
@@ -38,6 +38,22 @@ All development **must** follow a strict Red → Green → Refactor cycle. Never
 - Coverage must be 100% except for these unreachable `return err` branches. List them explicitly whenever coverage is reported.
 - **Config pass-through is the other exception.** Copying a config field into a dependency's config without any branch is allowed without a dedicated test when its effect can't be observed without adding test-only API. An example is `bootstrap.Config.LogQueries` mapped to `gormpkg.Config.LogQueries`. The behaviour it enables must be tested where the branch lives, and the pass-through is verified manually.
 - Work in progress is expected to be incomplete. The remaining behaviour appears as its test cases are added.
+
+### Mutation testing
+
+Two complementary checks ([ADR 0018](docs/adr/0018-mutation-testing-manual-per-case-gremlins-sweep.md), how-to in [`docs/howto/mutation-testing.md`](docs/howto/mutation-testing.md)):
+
+- **Per-case check (manual)** — proves that one regression case catches its mutation. Never use scripts, `sed` or other hidden edits; every step must be visible in the review:
+  1. Make the mutation with a normal file edit.
+  2. Show it with `git --no-pager diff`.
+  3. Run only that case: `CGO_ENABLED=1 go test -tags=unit -count=1 -run 'TestX/case_name' ./path`, and show its assertion failure.
+  4. Restore by reverting the edit the same way it was made (a file edit, not `git checkout`: an editor that still holds the mutation in its buffer can write it back after a checkout). Show an empty `git --no-pager diff <file>`, run the package tests green, and check `git status --short` again before committing.
+  5. Report the diff and the failure in the review step.
+- **Package sweep (Gremlins)** — finds behaviour no test checks. Run `make mutation-test MODULE=pkg|app/inventory PKG=...` (add `MUTATION_TAGS=integration` for integration scopes) at the Refactor stop on the packages the cycle changed, and at the end of each phase on the packages the phase changed.
+  - Every `LIVED` or `NOT COVERED` mutant gets a test (through the TDD workflow), or is listed in the review with the reason it stays.
+  - Report `TIMED OUT` / `RUN TIMED OUT` mutants too: the tests only caught them by hanging.
+  - A `KILLED` mutant only means *some* test caught it. It never replaces the per-case check, because the killing test may belong to another function.
+- Gremlins is pinned in the module Makefiles; never install or run another version.
 
 ---
 

@@ -22,3 +22,4 @@ Format: Status, Context, Decision, Consequences ([ADR 0001](0001-record-architec
 | 0015 | [Clients trust either the system roots or the private root, never both](0015-private-root-replaces-system-roots.md) | Accepted |
 | 0016 | [Certificate sources share one file contract and are selected with CERTS_SOURCE](0016-certificate-sources-share-one-file-contract.md) | Accepted |
 | 0017 | [Versioning: public API and one release per security phase](0017-versioning-public-api-and-release-per-phase.md) | Accepted |
+| 0018 | [Mutation testing: a manual check per case and a Gremlins sweep per package](0018-mutation-testing-manual-per-case-gremlins-sweep.md) | Accepted |

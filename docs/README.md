@@ -19,6 +19,7 @@ Why it is built this way: [ADR index](adr/README.md).
 - [Run the services](howto/running-services.md)
 - [Serve the REST API over HTTPS with dev certificates](howto/https-dev-certificates.md)
 - [Run the tests](howto/testing.md)
+- [Run mutation tests](howto/mutation-testing.md)
 - [Generate the OpenAPI 3 docs](howto/api-docs.md)
 - [Generate mocks](howto/mocks.md)
 

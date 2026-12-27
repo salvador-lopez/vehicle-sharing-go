@@ -19,6 +19,21 @@ it propagates the error, with one case. Cases
 already covered by that shared code are added as regression cases after the function's
 own cycles, each with its mutation check.
 
+## Mutation testing
+
+Two checks complement each other
+([ADR 0018](../adr/0018-mutation-testing-manual-per-case-gremlins-sweep.md)):
+
+- **Per case, by hand:** every regression case is proved by breaking the code it
+  protects and seeing that case fail. Each step (the edit, the `git diff`, the single
+  `go test -run`, the restore) is shown in the review; no scripts.
+- **Per package, with [Gremlins](https://github.com/go-gremlins/gremlins):**
+  `make mutation-test` mutates the packages a cycle or phase changed and reports mutants
+  no test catches. Each one gets a test or a documented reason. Gremlins can't say which
+  test caught a mutant, so it never replaces the per-case check.
+
+How to run both: [howto/mutation-testing.md](../howto/mutation-testing.md).
+
 ## Kinds of tests
 
 | Kind | Build tag | Where | Dependencies |

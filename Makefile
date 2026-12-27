@@ -10,6 +10,12 @@ integration-test:
 	$(MAKE) -C pkg integration-test
 	$(MAKE) -C app/inventory integration-test
 
+# Mutation sweep of one module's packages, e.g. make mutation-test MODULE=pkg PKG=./security/pki
+# (PKG is relative to MODULE; MUTATION_TAGS=integration is passed through).
+mutation-test:
+	@test -n "$(MODULE)" || { echo "usage: make mutation-test MODULE=pkg|app/inventory PKG=./... [MUTATION_TAGS=integration]"; exit 1; }
+	$(MAKE) -C $(MODULE) mutation-test
+
 goa-gen:
 	$(MAKE) -C app/inventory goa-gen-vehicle
 

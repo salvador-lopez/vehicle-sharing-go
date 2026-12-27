@@ -46,6 +46,11 @@ CGO_ENABLED=1 go test -tags=integration -race -count=1 \
   -coverpkg=./internal/vehicle/database/gorm -cover ./test/integration/vehicle/database/gorm
 ```
 
+## Mutation tests
+
+See [mutation-testing.md](mutation-testing.md): the manual check per regression case and
+the Gremlins sweep (`make mutation-test`).
+
 ## GoLand
 
 See [`.run/README.md`](../../.run/README.md) for the integration test run configurations
