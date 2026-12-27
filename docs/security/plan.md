@@ -373,7 +373,7 @@ Progress:
   - [x] Self-signed output in `devcerts` (`WriteSelfSigned`) + `inventory-devcerts --self-signed`
   - [ ] mkcert (Makefile target, isolated `CAROOT`, optional `mkcert -install`)
   - [ ] step-ca in docker-compose + issuance target + renewal daemon sending `SIGHUP`
-  - [ ] `tlsconfig` accepts SEC1 keys (step-ca) — test
+  - [x] `tlsconfig` accepts SEC1 keys (step-ca) — test
   - [x] Source selection (`make dev-certs CERTS_SOURCE=chain|self-signed`) + ADR 0016 + how-to
   - [ ] Add `mkcert` and `step-ca` to `CERTS_SOURCE`
 - [ ] Optional: Pebble ACME flow

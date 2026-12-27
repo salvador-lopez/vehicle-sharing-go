@@ -4,8 +4,10 @@ package tlsconfig_test
 
 import (
 	"context"
+	"crypto/ecdsa"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/pem"
 	"os"
 	"path/filepath"
 	"sync"
@@ -35,6 +37,21 @@ func TestNewServer(t *testing.T) {
 		PrivateKey:  server.Signer,
 		Leaf:        server.Certificate,
 	}, cert)
+}
+
+// TestNewServer covers the PKCS#8 key pki writes; step-ca writes SEC1 (EC PRIVATE KEY) instead.
+func TestNewServerAcceptsASEC1Key(t *testing.T) {
+	server, certFile, keyFile := writeServerFiles(t)
+	der, err := x509.MarshalECPrivateKey(server.Signer.(*ecdsa.PrivateKey))
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(keyFile, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: der}), 0o600))
+
+	srv, err := tlsconfig.NewServer(certFile, keyFile)
+
+	require.NoError(t, err)
+	cert, err := srv.Config().GetCertificate(&tls.ClientHelloInfo{})
+	require.NoError(t, err)
+	require.Equal(t, server.Signer, cert.PrivateKey)
 }
 
 func TestNewServerFails(t *testing.T) {
@@ -118,6 +135,8 @@ func requireServes(t *testing.T, srv *tlsconfig.Server, leaf *pki.Leaf) {
 	require.Equal(t, leaf.Certificate.SerialNumber, cert.Leaf.SerialNumber)
 }
 
+// writeServerFiles writes the files like devcerts does: a PEM certificate and the PKCS#8
+// key from pki.EncodePrivateKeyPEM.
 func writeServerFiles(t *testing.T) (server *pki.Leaf, certFile, keyFile string) {
 	t.Helper()
 	server = newServerCert(t, newRootCA(t, "Root CA"))

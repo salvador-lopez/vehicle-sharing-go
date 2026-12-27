@@ -12,7 +12,7 @@ How to run it: [howto/https-dev-certificates.md](../howto/https-dev-certificates
 | Self-signed server certificate | `pki.NewSelfSignedServerCert` | Signed with its own key, for clients that pin it; `CA:FALSE`, so its key can't issue certificates for other names |
 | Dev certificates | `pkg/security/devcerts`, `app/inventory/cmd/devcerts`, `make dev-certs` | Writes `ca.crt`, `server.crt`, `server.key` (0600). `WriteChain`: root (365d) → intermediate (180d) → server (90d). `WriteSelfSigned` (`--self-signed`): a self-signed server certificate (90d), also written as `ca.crt` for clients to pin |
 | Source selection | `make dev-certs CERTS_SOURCE=chain\|self-signed` | Same files whatever the source; regenerated only when missing or when the source changes ([ADR 0016](../adr/0016-certificate-sources-share-one-file-contract.md)) |
-| TLS server config | `pkg/security/tlsconfig` | `NewServer(certFile, keyFile)`: TLS 1.3 minimum, certificate served through `GetCertificate` |
+| TLS server config | `pkg/security/tlsconfig` | `NewServer(certFile, keyFile)`: TLS 1.3 minimum, certificate served through `GetCertificate`; the key may be PKCS#8 (`pki`) or SEC1 `EC PRIVATE KEY` (step-ca) |
 | TLS client config | `tlsconfig.NewClient(caFile)` | TLS 1.3 minimum; system roots without `caFile`, only the private root with it ([ADR 0015](../adr/0015-private-root-replaces-system-roots.md)) |
 | Hot reload | `tlsconfig.Server.Reload`, `ReloadOn` | Swaps the certificate atomically; a failed reload (key mismatch, expired certificate) keeps the current one |
 | Graceful shutdown | `pkg/http/server.Run` | Shared by net/http, gin and goa |
@@ -114,6 +114,10 @@ get plain `X25519`.
   succeeds; only clients that don't trust that root fail. Trust is decided by whoever
   verifies. `Reload` only adds an expiry check, which needs no configuration; checking
   the issuer is deferred to Phase 3 ([ADR 0006](../adr/0006-certificate-hot-reload-on-sighup.md)).
+- **Key formats need no code.** `tls.LoadX509KeyPair` already tries PKCS#1, PKCS#8 and
+  SEC1, so a SEC1 `EC PRIVATE KEY` from step-ca loads as is. `TestNewServer` loads the
+  PKCS#8 key from `pki` and `TestNewServerAcceptsASEC1Key` a SEC1 one, so a change to how
+  keys are loaded can't break a source silently.
 
 ## Failure modes covered by tests
 
