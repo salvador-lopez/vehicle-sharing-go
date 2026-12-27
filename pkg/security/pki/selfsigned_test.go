@@ -54,11 +54,39 @@ func TestNewSelfSignedServerCertFails(t *testing.T) {
 		requireErr require.ErrorAssertionFunc
 	}{
 		{
+			name:       "empty common name",
+			commonName: "",
+			dnsNames:   []string{serverDNSName},
+			validity:   validity,
+			requireErr: errorIs(pki.ErrEmptyCommonName, "common name must not be empty"),
+		},
+		{
 			name:       "no DNS names",
 			commonName: serverCommonName,
 			dnsNames:   nil,
 			validity:   validity,
 			requireErr: errorIs(pki.ErrNoDNSNames, "at least one DNS name is required"),
+		},
+		{
+			name:       "zero validity",
+			commonName: serverCommonName,
+			dnsNames:   []string{serverDNSName},
+			validity:   0,
+			requireErr: errorIs(pki.ErrNonPositiveValidity, "validity must be positive, got 0s"),
+		},
+		{
+			name:       "negative validity",
+			commonName: serverCommonName,
+			dnsNames:   []string{serverDNSName},
+			validity:   -time.Hour,
+			requireErr: errorIs(pki.ErrNonPositiveValidity, "validity must be positive, got -1h0m0s"),
+		},
+		{
+			name:       "certificate creation rejects a non UTF-8 common name",
+			commonName: "\xff\xfe",
+			dnsNames:   []string{serverDNSName},
+			validity:   validity,
+			requireErr: errorMessage("creating server certificate: asn1: string not valid UTF-8"),
 		},
 	}
 
