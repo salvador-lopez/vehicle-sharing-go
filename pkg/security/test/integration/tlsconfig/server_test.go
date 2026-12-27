@@ -3,8 +3,13 @@
 package tlsconfig
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	"crypto/x509/pkix"
+	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -18,14 +23,12 @@ import (
 	"vehicle-sharing-go/pkg/security/tlsconfig"
 )
 
-const serverDNSName = "inventory-api.vehicle-sharing.local"
+const (
+	serverDNSName = "inventory-api.vehicle-sharing.local"
+	forgedDNSName = "github.com"
+)
 
 func TestNewServer(t *testing.T) {
-	issuedByRoot := func(t *testing.T) (string, string, *x509.Certificate) {
-		root := newRootCA(t, "Root CA")
-		certFile, keyFile := serverIssuedByRoot(t, root)
-		return certFile, keyFile, root.Certificate
-	}
 	issuedByIntermediate := func(t *testing.T) (string, string, *x509.Certificate) {
 		root := newRootCA(t, "Root CA")
 		intermediate := newIntermediateCA(t, root)
@@ -42,7 +45,7 @@ func TestNewServer(t *testing.T) {
 		name  string
 		serve func(t *testing.T) (certFile, keyFile string, trusted *x509.Certificate)
 	}{
-		{name: "server issued by the root", serve: issuedByRoot},
+		{name: "server issued by the root", serve: servedByRoot},
 		{name: "server issued by an intermediate sent in the chain", serve: issuedByIntermediate},
 		{name: "self-signed server pinned by the client", serve: selfSignedAndPinned},
 	}
@@ -61,36 +64,50 @@ func TestNewServer(t *testing.T) {
 }
 
 func TestNewServerRejected(t *testing.T) {
-	serverMissingIntermediate := func(t *testing.T, root *pki.CA) (string, string) {
-		return writeServerFiles(t, newServerCert(t, newIntermediateCA(t, root)))
+	missingIntermediate := func(t *testing.T) (string, string, *x509.Certificate) {
+		root := newRootCA(t, "Root CA")
+		certFile, keyFile := writeServerFiles(t, newServerCert(t, newIntermediateCA(t, root)))
+		return certFile, keyFile, root.Certificate
+	}
+	forgedWithPinnedKey := func(t *testing.T) (string, string, *x509.Certificate) {
+		pinned := newSelfSignedServerCert(t)
+		certFile, keyFile := writeServerFiles(t, forgeServerCert(t, pinned, forgedDNSName))
+		return certFile, keyFile, pinned.Certificate
 	}
 
-	trustingRoot := func(_ *testing.T, root *pki.CA) *tls.Config {
-		return clientConfig(root.Certificate)
+	trusting := func(_ *testing.T, trusted *x509.Certificate) *tls.Config {
+		return clientConfig(trusted)
 	}
-	trustingOtherRoot := func(t *testing.T, _ *pki.CA) *tls.Config {
+	trustingOtherRoot := func(t *testing.T, _ *x509.Certificate) *tls.Config {
 		return clientConfig(newRootCA(t, "Other Root CA").Certificate)
 	}
-	twoHoursExpired := func(_ *testing.T, root *pki.CA) *tls.Config {
-		config := clientConfig(root.Certificate)
+	twoHoursExpired := func(_ *testing.T, trusted *x509.Certificate) *tls.Config {
+		config := clientConfig(trusted)
 		config.Time = func() time.Time { return time.Now().Add(2 * time.Hour) }
 		return config
 	}
-	forOtherHostname := func(_ *testing.T, root *pki.CA) *tls.Config {
-		config := clientConfig(root.Certificate)
+	forOtherHostname := func(_ *testing.T, trusted *x509.Certificate) *tls.Config {
+		config := clientConfig(trusted)
 		config.ServerName = "fleet-api.vehicle-sharing.local"
 		return config
 	}
-	tls12Only := func(_ *testing.T, root *pki.CA) *tls.Config {
-		config := clientConfig(root.Certificate)
+	forForgedHostname := func(_ *testing.T, trusted *x509.Certificate) *tls.Config {
+		config := clientConfig(trusted)
+		config.ServerName = forgedDNSName
+		return config
+	}
+	tls12Only := func(_ *testing.T, trusted *x509.Certificate) *tls.Config {
+		config := clientConfig(trusted)
 		config.MaxVersion = tls.VersionTLS12
 		return config
 	}
 
-	requireUnknownAuthorityErr := func(t *testing.T, err error) {
-		var unknownAuthority x509.UnknownAuthorityError
-		require.ErrorAs(t, err, &unknownAuthority)
-		require.Equal(t, "inventory-api", unknownAuthority.Cert.Subject.CommonName)
+	requireUnknownAuthorityErr := func(commonName string) func(t *testing.T, err error) {
+		return func(t *testing.T, err error) {
+			var unknownAuthority x509.UnknownAuthorityError
+			require.ErrorAs(t, err, &unknownAuthority)
+			require.Equal(t, commonName, unknownAuthority.Cert.Subject.CommonName)
+		}
 	}
 	requireExpiredErr := func(t *testing.T, err error) {
 		var invalid x509.CertificateInvalidError
@@ -109,25 +126,25 @@ func TestNewServerRejected(t *testing.T) {
 	}
 
 	tests := []struct {
-		name             string
-		writeServerFiles func(t *testing.T, root *pki.CA) (certFile, keyFile string)
-		clientConfig     func(t *testing.T, root *pki.CA) *tls.Config
-		requireErr       func(t *testing.T, err error)
+		name         string
+		serve        func(t *testing.T) (certFile, keyFile string, trusted *x509.Certificate)
+		clientConfig func(t *testing.T, trusted *x509.Certificate) *tls.Config
+		requireErr   func(t *testing.T, err error)
 	}{
-		{name: "client trusts another root", writeServerFiles: serverIssuedByRoot, clientConfig: trustingOtherRoot, requireErr: requireUnknownAuthorityErr},
-		{name: "server chain misses the intermediate", writeServerFiles: serverMissingIntermediate, clientConfig: trustingRoot, requireErr: requireUnknownAuthorityErr},
-		{name: "server certificate expired", writeServerFiles: serverIssuedByRoot, clientConfig: twoHoursExpired, requireErr: requireExpiredErr},
-		{name: "hostname does not match", writeServerFiles: serverIssuedByRoot, clientConfig: forOtherHostname, requireErr: requireHostnameErr},
-		{name: "client only supports TLS 1.2", writeServerFiles: serverIssuedByRoot, clientConfig: tls12Only, requireErr: requireProtocolVersionErr},
+		{name: "client trusts another root", serve: servedByRoot, clientConfig: trustingOtherRoot, requireErr: requireUnknownAuthorityErr("inventory-api")},
+		{name: "server chain misses the intermediate", serve: missingIntermediate, clientConfig: trusting, requireErr: requireUnknownAuthorityErr("inventory-api")},
+		{name: "server certificate expired", serve: servedByRoot, clientConfig: twoHoursExpired, requireErr: requireExpiredErr},
+		{name: "hostname does not match", serve: servedByRoot, clientConfig: forOtherHostname, requireErr: requireHostnameErr},
+		{name: "client only supports TLS 1.2", serve: servedByRoot, clientConfig: tls12Only, requireErr: requireProtocolVersionErr},
+		{name: "certificate forged with a pinned self-signed key", serve: forgedWithPinnedKey, clientConfig: forForgedHostname, requireErr: requireUnknownAuthorityErr(forgedDNSName)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			root := newRootCA(t, "Root CA")
-			certFile, keyFile := tt.writeServerFiles(t, root)
+			certFile, keyFile, trusted := tt.serve(t)
 
 			url, _ := startServer(t, certFile, keyFile)
 
-			_, err := newClient(tt.clientConfig(t, root)).Get(url)
+			_, err := newClient(tt.clientConfig(t, trusted)).Get(url)
 			tt.requireErr(t, err)
 		})
 	}
@@ -177,8 +194,12 @@ func TestServerReload(t *testing.T) {
 	}
 }
 
-func serverIssuedByRoot(t *testing.T, root *pki.CA) (certFile, keyFile string) {
-	return writeServerFiles(t, newServerCert(t, root))
+// servedByRoot writes a server certificate issued directly by a new root, which the
+// client trusts.
+func servedByRoot(t *testing.T) (certFile, keyFile string, trusted *x509.Certificate) {
+	root := newRootCA(t, "Root CA")
+	certFile, keyFile = writeServerFiles(t, newServerCert(t, root))
+	return certFile, keyFile, root.Certificate
 }
 
 func startServer(t *testing.T, certFile, keyFile string) (url string, server *tlsconfig.Server) {
@@ -231,6 +252,28 @@ func newSelfSignedServerCert(t *testing.T) *pki.Leaf {
 	server, err := pki.NewSelfSignedServerCert("inventory-api", []string{serverDNSName}, time.Hour)
 	require.NoError(t, err)
 	return server
+}
+
+// forgeServerCert signs a server certificate for dnsName with issuer's key, as an
+// attacker who stole that key would.
+func forgeServerCert(t *testing.T, issuer *pki.Leaf, dnsName string) *pki.Leaf {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	template := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject:      pkix.Name{CommonName: dnsName},
+		DNSNames:     []string{dnsName},
+		NotBefore:    issuer.Certificate.NotBefore,
+		NotAfter:     issuer.Certificate.NotAfter,
+		KeyUsage:     x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, template, issuer.Certificate, key.Public(), issuer.Signer)
+	require.NoError(t, err)
+	forged, err := x509.ParseCertificate(der)
+	require.NoError(t, err)
+	return &pki.Leaf{Certificate: forged, Signer: key}
 }
 
 func writeServerFiles(t *testing.T, server *pki.Leaf, intermediates ...*x509.Certificate) (certFile, keyFile string) {
