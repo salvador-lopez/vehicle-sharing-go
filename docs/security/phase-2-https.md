@@ -11,7 +11,8 @@ How to run it: [howto/https-dev-certificates.md](../howto/https-dev-certificates
 | PEM encoding | `pkg/security/pki` | `EncodeCertificatesPEM` (leaf first, then intermediates), `EncodePrivateKeyPEM` (PKCS#8) |
 | Self-signed server certificate | `pki.NewSelfSignedServerCert` | Signed with its own key, for clients that pin it; `CA:FALSE`, so its key can't issue certificates for other names |
 | Dev certificates | `pkg/security/devcerts`, `app/inventory/cmd/devcerts`, `make dev-certs` | Writes `ca.crt`, `server.crt`, `server.key` (0600). `WriteChain`: root (365d) → intermediate (180d) → server (90d). `WriteSelfSigned` (`--self-signed`): a self-signed server certificate (90d), also written as `ca.crt` for clients to pin |
-| Source selection | `make dev-certs CERTS_SOURCE=chain\|self-signed` | Same files whatever the source; regenerated only when missing or when the source changes ([ADR 0016](../adr/0016-certificate-sources-share-one-file-contract.md)) |
+| Source selection | `make dev-certs CERTS_SOURCE=chain\|self-signed\|mkcert` | Same files whatever the source; regenerated only when missing or when the source changes ([ADR 0016](../adr/0016-certificate-sources-share-one-file-contract.md)) |
+| mkcert source | `app/inventory/Makefile` (`CERTS_SOURCE=mkcert`, `mkcert-install`, `mkcert-uninstall`) | mkcert's CA in `app/inventory/.mkcert/` (kept when `certs/` is regenerated) issues the server certificate; optionally trusted by the OS and browsers |
 | TLS server config | `pkg/security/tlsconfig` | `NewServer(certFile, keyFile)`: TLS 1.3 minimum, certificate served through `GetCertificate`; the key may be PKCS#8 (`pki`) or SEC1 `EC PRIVATE KEY` (step-ca) |
 | TLS client config | `tlsconfig.NewClient(caFile)` | TLS 1.3 minimum; system roots without `caFile`, only the private root with it ([ADR 0015](../adr/0015-private-root-replaces-system-roots.md)) |
 | Hot reload | `tlsconfig.Server.Reload`, `ReloadOn` | Swaps the certificate atomically; a failed reload (key mismatch, expired certificate) keeps the current one |
@@ -118,6 +119,13 @@ get plain `X25519`.
   SEC1, so a SEC1 `EC PRIVATE KEY` from step-ca loads as is. `TestNewServer` loads the
   PKCS#8 key from `pki` and `TestNewServerAcceptsASEC1Key` a SEC1 one, so a change to how
   keys are loaded can't break a source silently.
+- **mkcert is a CA that stays on the machine.** Unlike `chain`, it keeps the CA key, so a
+  new server certificate doesn't change what clients trust. Its server certificate uses an
+  RSA 2048 key (PKCS#8): the TLS 1.3 handshake signs with RSA-PSS
+  (`rsa_pss_rsae_sha256`), and `tlsconfig` loads it with no change. The cost of
+  convenience: after `mkcert -install`, curl, Postman and browsers trust it without
+  `--cacert`, so a leaked `rootCA-key.pem` (10 years, no name constraints) can
+  impersonate any site on that machine.
 
 ## Failure modes covered by tests
 
@@ -175,5 +183,5 @@ trusted" instead of `x509.UnknownAuthorityError`.
 ## Still to do
 
 See the progress checklist in the [plan](plan.md#phase-2--https-for-the-rest-api-hop-1-server-auth):
-the mkcert and step-ca certificate sources, wired to the rest-api through the same files
-and added to `CERTS_SOURCE`.
+the step-ca certificate source, wired to the rest-api through the same files and added
+to `CERTS_SOURCE`.

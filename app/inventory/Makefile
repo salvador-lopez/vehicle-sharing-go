@@ -63,11 +63,14 @@ mutation-test: goa-gen-vehicle mock-gen
 # issues them:
 #   chain        root CA -> intermediate -> server; clients trust the root
 #   self-signed  self-signed server certificate; clients pin it (ca.crt is the same file)
+#   mkcert       mkcert's root CA -> server; the CA lives in MKCERT_CAROOT, outside certs/,
+#                and can be added to the OS and browser trust stores with mkcert-install
 # They are generated only when missing or when CERTS_SOURCE changes, so clients can keep
 # their ca.crt. Delete certs/ to regenerate.
 CERTS_SOURCE ?= chain
 CERTS_CN := inventory-api
 CERTS_DNS := localhost,inventory-api.vehicle-sharing.local
+MKCERT_CAROOT := $(CURDIR)/.mkcert
 
 dev-certs: certs/.source-$(CERTS_SOURCE)
 
@@ -81,8 +84,28 @@ certs/.source-self-signed:
 	go run ./cmd/devcerts --self-signed --out certs --cn $(CERTS_CN) --dns $(CERTS_DNS)
 	touch $@
 
+# mkcert creates its CA in MKCERT_CAROOT on first use and reuses it afterwards, so
+# regenerating certs/ keeps ca.crt the same. mkcert has no CN option: the names go in the SANs.
+certs/.source-mkcert: | mkcert-check
+	rm -rf certs && mkdir certs
+	CAROOT=$(MKCERT_CAROOT) mkcert -cert-file certs/server.crt -key-file certs/server.key \
+		$$(echo $(CERTS_DNS) | tr ',' ' ')
+	chmod 600 certs/server.key
+	cp $(MKCERT_CAROOT)/rootCA.pem certs/ca.crt
+	touch $@
+
 certs/.source-%:
-	$(error unknown CERTS_SOURCE '$*': use chain or self-signed)
+	$(error unknown CERTS_SOURCE '$*': use chain, self-signed or mkcert)
+
+# Trust mkcert's CA in the OS and browser trust stores (asks for your password), or stop
+# trusting it. Only for CERTS_SOURCE=mkcert; uninstall before deleting .mkcert/.
+mkcert-install mkcert-uninstall: mkcert-check
+	CAROOT=$(MKCERT_CAROOT) mkcert -$(subst mkcert-,,$@)
+
+mkcert-check:
+	@command -v mkcert >/dev/null || { echo "mkcert not found: brew install mkcert (and nss for Firefox)"; exit 1; }
+
+.PHONY: mkcert-install mkcert-uninstall mkcert-check
 
 # OPENAPI 3 Generation approaches:
 

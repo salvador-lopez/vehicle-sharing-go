@@ -309,7 +309,8 @@ Each phase = **Attack demo** (see the problem) → **Fix** (TDD) → **Break it 
      Learn: pinning works for one relationship, but every renewal means redistributing
      the certificate to every client.
   3. **mkcert** — a locally-trusted development CA: root + key on the developer machine
-     (isolated `CAROOT` under `certs/`), optionally installed in the OS and browser trust
+     (isolated `CAROOT` in `app/inventory/.mkcert/`, outside `certs/` so regenerating keeps
+     the CA), optionally installed in the OS and browser trust
      stores with `mkcert -install`. A Makefile target writes the same files. Learn: with
      the root installed, curl, Postman and browsers work without `--cacert`, and
      `tlsconfig.NewClient("")` (system roots) accepts it; the flip side is that a leaked
@@ -371,11 +372,11 @@ Progress:
   - [x] Self-signed server certificate in `pki` (`NewSelfSignedServerCert`, `CA:FALSE`) +
     TLS tests: pinned by the client, and a certificate forged with its key is rejected
   - [x] Self-signed output in `devcerts` (`WriteSelfSigned`) + `inventory-devcerts --self-signed`
-  - [ ] mkcert (Makefile target, isolated `CAROOT`, optional `mkcert -install`)
+  - [x] mkcert (Makefile target, isolated `CAROOT`, optional `mkcert -install`)
   - [ ] step-ca in docker-compose + issuance target + renewal daemon sending `SIGHUP`
   - [x] `tlsconfig` accepts SEC1 keys (step-ca) — test
   - [x] Source selection (`make dev-certs CERTS_SOURCE=chain|self-signed`) + ADR 0016 + how-to
-  - [ ] Add `mkcert` and `step-ca` to `CERTS_SOURCE`
+  - [ ] Add `step-ca` to `CERTS_SOURCE` (`mkcert` added)
 - [ ] Optional: Pebble ACME flow
 
 ### Phase 3 — Private CA with step-ca + short-lived certs

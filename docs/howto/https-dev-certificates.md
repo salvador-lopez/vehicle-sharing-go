@@ -8,19 +8,22 @@ Background: [Phase 2 notes](../security/phase-2-https.md). Commands run from
 ```bash
 make dev-certs                            # CERTS_SOURCE=chain, the default
 make dev-certs CERTS_SOURCE=self-signed   # a self-signed certificate that clients pin
+make dev-certs CERTS_SOURCE=mkcert        # mkcert's CA (brew install mkcert)
 ```
 
 Every source writes the same files, so the rest of this guide doesn't change
 ([ADR 0016](../adr/0016-certificate-sources-share-one-file-contract.md)). `certs/` is
 gitignored.
 
-| File | `chain` | `self-signed` |
-|------|---------|---------------|
-| `certs/ca.crt` (what clients trust) | Dev root CA (365 days) | The server certificate itself |
-| `certs/server.crt` | Server leaf (90 days) + intermediate (180 days), leaf first | Self-signed server certificate (90 days) |
-| `certs/server.key` | Server private key, PKCS#8, mode `0600` | Same |
+| File | `chain` | `self-signed` | `mkcert` |
+|------|---------|---------------|----------|
+| `certs/ca.crt` (what clients trust) | Dev root CA (365 days) | The server certificate itself | mkcert's root CA (10 years) |
+| `certs/server.crt` | Server leaf (90 days) + intermediate (180 days), leaf first | Self-signed server certificate (90 days) | Server leaf (825 days), issued by the root directly |
+| `certs/server.key` | Server private key: ECDSA P-256, PKCS#8, mode `0600` | Same | RSA 2048, PKCS#8, mode `0600` |
 
 The server certificate is valid for `localhost` and `inventory-api.vehicle-sharing.local`.
+mkcert has no option for the subject's common name, so its certificate only carries the
+names in the SANs, which is what clients check.
 
 The files are generated only when they are missing or when `CERTS_SOURCE` changes, so
 your clients keep a stable `ca.crt`. Make decides this with a marker file,
@@ -33,6 +36,25 @@ clients have to trust the new one. For other names:
 ```bash
 go run ./cmd/devcerts [--self-signed] --out certs --cn inventory-api --dns localhost,my-host.local
 ```
+
+### mkcert: a CA kept outside `certs/`
+
+mkcert creates its CA on first use in `app/inventory/.mkcert/` (`CAROOT`, gitignored),
+not in your global mkcert folder, and reuses it afterwards. Deleting `certs/` therefore
+issues a new server certificate from the **same** CA, so `ca.crt` doesn't change; delete
+`.mkcert/` too to get a new CA.
+
+To make curl, Postman and browsers trust it without `--cacert`, add it to the OS and
+browser trust stores (it asks for your password; Firefox needs `brew install nss`):
+
+```bash
+make mkcert-install     # trust it
+make mkcert-uninstall   # stop trusting it; run it before deleting .mkcert/
+```
+
+Once installed, anyone who gets `.mkcert/rootCA-key.pem` can issue a certificate for **any**
+site (the CA has no name constraints and lasts 10 years) that this machine will trust.
+Uninstall it when you no longer need it.
 
 ## 2. Run with `--secure`
 
@@ -49,7 +71,8 @@ Missing or invalid files stop the service; it never falls back to plain HTTP.
 curl --cacert certs/ca.crt -i https://localhost:8088/api/inventory/vehicles/cars/9a3d6c2e-3f1b-4b6e-9d8a-0f2c1e5b7a41
 ```
 
-- Without `--cacert`, curl fails: `ca.crt` isn't in the OS trust store.
+- Without `--cacert`, curl fails (exit code 60): `ca.crt` isn't in the OS trust store,
+  unless you ran `make mkcert-install` with the `mkcert` source.
 - The response includes `Strict-Transport-Security: max-age=300` (change it with
   `--hsts-max-age`). Browsers apply it to **every port** of `localhost`, so keep it short.
 - `curl --tls-max 1.2 ...` fails: the server requires TLS 1.3.
@@ -85,10 +108,12 @@ openssl s_client -connect localhost:8088 -CAfile certs/ca.crt </dev/null 2>/dev/
   | openssl x509 -noout -serial
 ```
 
-Neither source can renew without changing what clients trust: `chain` doesn't keep the
-CA key, so a renewal needs a new root, and a new self-signed certificate is a new pin. In
-both cases clients that keep the old `ca.crt` fail (curl exits with 60) until they get
-the new one.
+Neither `chain` nor `self-signed` can renew without changing what clients trust: `chain`
+doesn't keep the CA key, so a renewal needs a new root, and a new self-signed certificate
+is a new pin. In both cases clients that keep the old `ca.crt` fail (curl exits with 60)
+until they get the new one. `mkcert` keeps its CA, so deleting `certs/` and running
+`make dev-certs CERTS_SOURCE=mkcert` again renews the server certificate while clients
+keep the same `ca.crt`.
 
 ## 5. See what an eavesdropper sees
 

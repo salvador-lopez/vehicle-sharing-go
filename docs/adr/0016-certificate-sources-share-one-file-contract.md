@@ -18,7 +18,7 @@ through `tlsconfig`, and the `-secure` run targets depend on them.
   - `server.crt`: the server certificate followed by its intermediates;
   - `server.key`: its private key, mode `0600`.
 - A single target chooses the source: `make dev-certs CERTS_SOURCE=<source>`, with
-  `chain` as the default. Today `chain` and `self-signed` are supported; `mkcert` and
+  `chain` as the default. Today `chain`, `self-signed` and `mkcert` are supported;
   `step-ca` will be added. An unknown value stops `make` with an error.
 - The files are generated only when they are missing or when `CERTS_SOURCE` changes, so
   clients keep a stable `ca.crt`. Make tracks this with a marker file,
@@ -33,7 +33,8 @@ through `tlsconfig`, and the `-secure` run targets depend on them.
 - Switching sources (or deleting `certs/`) replaces `ca.crt`: clients have to trust the
   new one.
 - Sources that keep state outside `certs/` (mkcert's `CAROOT`, step-ca's container) must
-  not lose it when `certs/` is regenerated.
+  not lose it when `certs/` is regenerated. mkcert's `CAROOT` is `app/inventory/.mkcert/`
+  (gitignored).
 - The `chain` value names the shape of the PKI, not the `inventory-devcerts` command,
   which also writes the `self-signed` source (`--self-signed`).
 

@@ -29,7 +29,7 @@ All run from `app/inventory`, the same directory the `make` targets use.
 The `make` targets also create missing prerequisites; the IDE configurations don't:
 
 - `-secure` configs need `certs/server.crt` and `certs/server.key`: run `make dev-certs`
-  (optionally `CERTS_SOURCE=self-signed`).
+  (optionally `CERTS_SOURCE=self-signed` or `CERTS_SOURCE=mkcert`).
 - The message relay and the consumer need their YAML file: copy it from `*.yaml.dist` or
   run the `make` target once.
 
@@ -93,7 +93,7 @@ Makefile target configurations that run the root `Makefile` from the project roo
 | `mock-gen` | `make mock-gen` | Regenerates the mocks of every module |
 | `goa-gen` | `make goa-gen` | Regenerates the goa code of `app/inventory` |
 | `swaggo-gen` | `make swaggo-gen` | Regenerates the swaggo OpenAPI docs |
-| `dev-certs` | `make dev-certs` | Needed before a `-secure` service config; for `CERTS_SOURCE=self-signed`, add it to the configuration's arguments |
+| `dev-certs` | `make dev-certs` | Needed before a `-secure` service config; for another source (`CERTS_SOURCE=self-signed` or `CERTS_SOURCE=mkcert`), add it to the configuration's arguments |
 | `docs-check` | `make docs-check` | Needs Docker |
 | `sniffer` | `make sniffer` | Builds the eavesdropping demo image; needs Docker |
 
