@@ -54,7 +54,8 @@ make mkcert-uninstall   # stop trusting it; run it before deleting .mkcert/
 
 Once installed, anyone who gets `.mkcert/rootCA-key.pem` can issue a certificate for **any**
 site (the CA has no name constraints and lasts 10 years) that this machine will trust.
-Uninstall it when you no longer need it.
+Uninstall it when you no longer need it. Why `chain` needs no such folder: see
+[Who keeps the CA key](../security/phase-2-https.md#who-keeps-the-ca-key-renewal-vs-blast-radius).
 
 ## 2. Run with `--secure`
 

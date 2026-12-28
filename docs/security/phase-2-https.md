@@ -64,6 +64,31 @@ Renewing a pinned certificate is the same as replacing a root: every client has 
 the new file. With `chain` that only happens when the root changes. With step-ca
 (still to do), renewal keeps the root, so clients don't change at all.
 
+### Who keeps the CA key: renewal vs blast radius
+
+A CA has two halves. The **certificate** is public: clients use it to *verify*, and
+`ca.crt` is always a certificate. The **private key** *signs* new certificates, and where
+it lives is what really separates the sources.
+
+With `mkcert`, `certs/ca.crt` is a plain copy of `.mkcert/rootCA.pem`, the same
+certificate, copied so every source writes the same files
+([ADR 0016](../adr/0016-certificate-sources-share-one-file-contract.md)). What `.mkcert/`
+adds is `rootCA-key.pem`. mkcert is a command that runs once per certificate, so it must
+keep its CA between runs; otherwise every run would create a new CA and a new `ca.crt`.
+`devcerts.WriteChain` builds the CAs, issues the server certificate and writes the files
+in one process, then discards the CA keys, so there is nothing left to keep.
+
+| | `chain` (`pki`) | `mkcert` | step-ca (still to do) |
+|---|---|---|---|
+| CA private key | Discarded after writing the files | Kept in `.mkcert/rootCA-key.pem` | Kept inside the running CA service |
+| New server certificate | Needs a new root: every client trusts a new `ca.crt` | Same root: clients keep `ca.crt` | Same root, renewed automatically |
+| What a stolen copy allows | Impersonating our server until its certificate expires (`server.key`) | Issuing a certificate for **any** name with `rootCA-key.pem`, trusted by this machine after `mkcert-install` (10 years, no name constraints) | Asking the CA for certificates, as far as its provisioners allow |
+
+Discarding the key is the safest option but makes renewal visible to every client.
+Keeping it makes renewal invisible, at the cost of a file that is worth more than any
+certificate it issues. step-ca keeps the key behind a service and an API instead of in a
+file next to the code.
+
 ## Attack demo: what an eavesdropper sees
 
 We captured the same `POST /cars` from a client container (`tools/sniffer`, see the
@@ -119,13 +144,10 @@ get plain `X25519`.
   SEC1, so a SEC1 `EC PRIVATE KEY` from step-ca loads as is. `TestNewServer` loads the
   PKCS#8 key from `pki` and `TestNewServerAcceptsASEC1Key` a SEC1 one, so a change to how
   keys are loaded can't break a source silently.
-- **mkcert is a CA that stays on the machine.** Unlike `chain`, it keeps the CA key, so a
-  new server certificate doesn't change what clients trust. Its server certificate uses an
-  RSA 2048 key (PKCS#8): the TLS 1.3 handshake signs with RSA-PSS
-  (`rsa_pss_rsae_sha256`), and `tlsconfig` loads it with no change. The cost of
-  convenience: after `mkcert -install`, curl, Postman and browsers trust it without
-  `--cacert`, so a leaked `rootCA-key.pem` (10 years, no name constraints) can
-  impersonate any site on that machine.
+- **mkcert's server certificate uses an RSA 2048 key** (PKCS#8): the TLS 1.3 handshake
+  signs with RSA-PSS (`rsa_pss_rsae_sha256`), and `tlsconfig` loads it with no change.
+  Why it keeps a CA on disk, and what that costs, is explained in
+  [Who keeps the CA key](#who-keeps-the-ca-key-renewal-vs-blast-radius).
 
 ## Failure modes covered by tests
 
